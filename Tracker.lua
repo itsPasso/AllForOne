@@ -73,17 +73,24 @@ local function refreshDistances()
 	end
 end
 
--- Ordine stabile: le quest non devono saltare su e giù mentre cammini.
--- Le distanze vengono raggruppate a fasce di 150 m e, dentro la stessa
--- fascia, resta l'ordine di prima. Il riordino vero avviene solo quando
--- cambia il quest log o la zona, oppure ogni 30 secondi.
+-- Ordine per distanza: prima le più vicine. Per non far saltare le righe
+-- mentre cammini, ogni quest tiene la sua "distanza di ordinamento" finché
+-- quella vera non cambia di più di STICKY iarde (o del 15%).
 local previousRank = {}
+local sortKey = {}
+local STICKY = 40
 
-local function band(d)
-	return d and math.floor(d / 150) or nil
+local function stickyDistance(id)
+	local d = distances[id]
+	if not d then sortKey[id] = nil return nil end
+	local k = sortKey[id]
+	if not k or math.abs(d - k) > math.max(STICKY, k * 0.15) then k = d end
+	sortKey[id] = k
+	return k
 end
 
 local function sortQuests()
+	for _, q in ipairs(quests) do stickyDistance(q.questID) end
 	local navQuest = Nav.target and Nav.target.source == "quest" and Nav.target.questID
 	table.sort(quests, function(a, b)
 		if a.questID == b.questID then return false end
@@ -91,7 +98,7 @@ local function sortQuests()
 		if a.questID == navQuest then return true end
 		if b.questID == navQuest then return false end
 		if ns.db.tracker.sortByDistance then
-			local da, db = band(distances[a.questID]), band(distances[b.questID])
+			local da, db = sortKey[a.questID], sortKey[b.questID]
 			if da and db and da ~= db then return da < db end
 			if da and not db then return true end
 			if db and not da then return false end
@@ -272,8 +279,13 @@ local function questRow(q, y, width)
 	local color = q.failed and Theme.colors.failed or Theme.QuestLevelColor(q.level)
 	row.text:SetFont(Theme.fontBold, 12, "")
 	row.text:SetTextColor(color[1], color[2], color[3], 1)
+	-- ! da fare, ? pronta da consegnare (come sopra la testa dei PNG).
+	local mark
+	if q.failed then mark = "|cffff5050x|r "
+	elseif q.complete then mark = "|cffffd100?|r "
+	else mark = "|cffffd100!|r " end
 	local prefix = (q.level and q.level > 0) and ("[" .. q.level .. "] ") or ""
-	row.text:SetText(prefix .. q.title)
+	row.text:SetText(mark .. prefix .. q.title)
 	row.text:SetWordWrap(false)
 
 	local right
@@ -677,7 +689,7 @@ ns.OnLogin(function()
 		if InCombatLockdown() then return end
 		refreshDistances()
 		ticks = ticks + 1
-		if ticks % 10 == 0 then sortQuests() end
+		if ticks % 2 == 0 then sortQuests() end
 		Tracker.Render()
 		Tracker.FollowNavigatedQuest()
 	end)
