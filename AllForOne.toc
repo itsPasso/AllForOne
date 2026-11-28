@@ -1,0 +1,41 @@
+## Interface: 16001
+## Title: |cffb8f05aAll For One!|r
+## Notes: Complete UI: quest tracker, GPS arrow, gathering nodes, info panel, new unit frames and window style. /afo
+## Notes-itIT: Interfaccia completa: quest tracker, freccia GPS, punti di raccolta, pannello info, frame e finestre nuove. /afo
+## Author: Passo
+## Version: 0.29.0
+## SavedVariables: AllForOneDB
+## SavedVariablesPerCharacter: AllForOneCharDB
+## OptionalDeps: Questie
+## IconTexture: Interface\AddOns\AllForOne\Media\Icon
+## AddonCompartmentFunc: AllForOne_OnCompartmentClick
+## Category: Quests
+
+Core.lua
+Theme.lua
+Dock.lua
+Nav.lua
+Arrow.lua
+QuestSource.lua
+Tracker.lua
+MapExtras.lua
+Gather.lua
+ActionBars.lua
+Bars.lua
+MicroMenu.lua
+Bags.lua
+MapPlus.lua
+Threat.lua
+CombatText.lua
+Professions.lua
+Guide.lua
+Integrations.lua
+XPBar.lua
+UnitFrames.lua
+Skins.lua
+Windows.lua
+Comfort.lua
+InfoPanel.lua
+Finder.lua
+Preview.lua
+Options.lua

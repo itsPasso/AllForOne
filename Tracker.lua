@@ -1,0 +1,726 @@
+--------------------------------------------------------------------------------
+-- All For One: quest tracker
+--   Elenco delle quest con obiettivi e distanza. Le quest più vicine stanno
+--   in cima. Click sul titolo: la freccia ti porta alla quest (all'obiettivo
+--   più vicino, o da chi la consegna se è completa). Click su un obiettivo:
+--   ti porta proprio a quello. Tasto destro: chiude/apre gli obiettivi.
+--   Shift + click: apre la quest nel registro missioni.
+--------------------------------------------------------------------------------
+
+local _, ns = ...
+local Safe, Theme, Nav, QS = ns.Safe, ns.Theme, ns.Nav, ns.QuestSource
+
+local Tracker = {}
+ns.Tracker = Tracker
+
+local HEADER_HEIGHT = 26
+local QUEST_HEIGHT = 18
+local PAD = 8
+local INDENT = 14
+
+local frame, scroll, content, headerTitle, headerCount, collapseButton
+local rows = {}        -- righe riusabili
+local usedRows = 0
+local quests = {}      -- dati dell'ultimo aggiornamento
+local distances = {}   -- [questID] = iarde
+
+--------------------------------------------------------------------------------
+-- Lettura del quest log (API moderna C_QuestLog, presente su Forever)
+--------------------------------------------------------------------------------
+
+local function readObjectives(questID)
+	local list = {}
+	local objectives = Safe.Call(C_QuestLog.GetQuestObjectives, questID)
+	if type(objectives) ~= "table" then return list end
+	for i, o in ipairs(objectives) do
+		if type(o) == "table" and o.text and o.text ~= "" then
+			list[#list + 1] = { index = i, text = o.text, finished = o.finished == true }
+		end
+	end
+	return list
+end
+
+local function collectQuests()
+	local list = {}
+	local numEntries = Safe.Call(C_QuestLog.GetNumQuestLogEntries) or 0
+	local zone
+	for i = 1, numEntries do
+		local info = Safe.Call(C_QuestLog.GetInfo, i)
+		if info then
+			if info.isHeader then
+				zone = info.title
+			elseif info.questID and info.questID > 0 and not info.isHidden then
+				local questID = info.questID
+				list[#list + 1] = {
+					questID = questID,
+					title = info.title or ("Quest " .. questID),
+					level = info.level,
+					zone = zone,
+					complete = Safe.Call(C_QuestLog.IsComplete, questID) == true,
+					failed = C_QuestLog.IsFailed and Safe.Call(C_QuestLog.IsFailed, questID) == true or false,
+					objectives = readObjectives(questID),
+				}
+			end
+		end
+	end
+	return list
+end
+
+local function refreshDistances()
+	wipe(distances)
+	for _, q in ipairs(quests) do
+		distances[q.questID] = QS.Distance(q.questID)
+	end
+end
+
+-- Ordine stabile: le quest non devono saltare su e giù mentre cammini.
+-- Le distanze vengono raggruppate a fasce di 150 m e, dentro la stessa
+-- fascia, resta l'ordine di prima. Il riordino vero avviene solo quando
+-- cambia il quest log o la zona, oppure ogni 30 secondi.
+local previousRank = {}
+
+local function band(d)
+	return d and math.floor(d / 150) or nil
+end
+
+local function sortQuests()
+	local navQuest = Nav.target and Nav.target.source == "quest" and Nav.target.questID
+	table.sort(quests, function(a, b)
+		if a.questID == b.questID then return false end
+		-- La quest che stai seguendo sta sempre in cima.
+		if a.questID == navQuest then return true end
+		if b.questID == navQuest then return false end
+		if ns.db.tracker.sortByDistance then
+			local da, db = band(distances[a.questID]), band(distances[b.questID])
+			if da and db and da ~= db then return da < db end
+			if da and not db then return true end
+			if db and not da then return false end
+		else
+			if (a.zone or "") ~= (b.zone or "") then return (a.zone or "") < (b.zone or "") end
+			if (a.level or 0) ~= (b.level or 0) then return (a.level or 0) < (b.level or 0) end
+		end
+		local ra, rb = previousRank[a.questID], previousRank[b.questID]
+		if ra and rb and ra ~= rb then return ra < rb end
+		if ra and not rb then return true end
+		if rb and not ra then return false end
+		return a.questID < b.questID
+	end)
+	wipe(previousRank)
+	for i, q in ipairs(quests) do previousRank[q.questID] = i end
+end
+
+--------------------------------------------------------------------------------
+-- Navigazione dalle righe
+--------------------------------------------------------------------------------
+
+local function questTitle(q)
+	return q.title
+end
+
+function Tracker.NavigateQuest(questID, silent)
+	local q
+	for _, item in ipairs(quests) do
+		if item.questID == questID then q = item break end
+	end
+	local target = QS.NearestForQuest(questID)
+	if not target then
+		if not silent then
+			local enabled = C_AddOns and C_AddOns.GetAddOnEnableState
+				and Safe.Call(C_AddOns.GetAddOnEnableState, "Questie", UnitName("player"))
+			if QS.HasQuestie() then
+				ns.Print("per questa quest non ci sono posizioni nel database.")
+			elseif C_AddOns and C_AddOns.DoesAddOnExist and Safe.Call(C_AddOns.DoesAddOnExist, "Questie") and enabled == 0 then
+				ns.Print("Questie è installato ma disattivato per questo personaggio: attiva Questie e QuestieDB nella lista AddOns.")
+			else
+				ns.Print("installa Questie (con QuestieDB) per avere le posizioni degli obiettivi.")
+			end
+		end
+		return false
+	end
+	local subtitle
+	if target.turnIn then
+		subtitle = target.name and ("Consegna a " .. target.name) or "Pronta da consegnare"
+	else
+		subtitle = target.name
+	end
+	return Nav.Set({
+		mapID = target.mapID, x = target.x, y = target.y,
+		title = q and questTitle(q) or (C_QuestLog.GetTitleForQuestID and Safe.Call(C_QuestLog.GetTitleForQuestID, questID)) or "Quest",
+		subtitle = subtitle,
+		source = "quest", questID = questID, turnIn = target.turnIn,
+	})
+end
+
+function Tracker.NavigateObjective(questID, objectiveIndex)
+	local target = QS.NearestForObjective(questID, objectiveIndex)
+	if not target then return Tracker.NavigateQuest(questID) end
+	local q
+	for _, item in ipairs(quests) do
+		if item.questID == questID then q = item break end
+	end
+	return Nav.Set({
+		mapID = target.mapID, x = target.x, y = target.y,
+		title = q and questTitle(q) or "Quest",
+		subtitle = target.name,
+		source = "quest", questID = questID, objectiveIndex = objectiveIndex,
+	})
+end
+
+-- Su Forever aprire finestre di Blizzard dal codice di un add-on "sporca"
+-- l'esecuzione e la finestra va in errore sui valori protetti: qui ci
+-- limitiamo a selezionare la quest, il registro lo apri tu (tasto L).
+local function openInQuestLog(questID)
+	if C_QuestLog.SetSelectedQuest then Safe.Call(C_QuestLog.SetSelectedQuest, questID) end
+	ns.Print("quest selezionata: apri il registro missioni (L) per vederla.")
+end
+
+--------------------------------------------------------------------------------
+-- Righe
+--------------------------------------------------------------------------------
+
+local function rowOnEnter(self)
+	self.hover:Show()
+	if self.kind == "quest" then
+		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip:AddLine(self.data.title, 1, 1, 1)
+		if self.data.zone then GameTooltip:AddLine(self.data.zone, 0.7, 0.7, 0.7) end
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("Click: navigazione GPS", 0.35, 0.82, 1)
+		GameTooltip:AddLine("Tasto destro: apri/chiudi obiettivi", 0.8, 0.8, 0.8)
+		GameTooltip:AddLine("Shift + click: seleziona nel registro missioni", 0.8, 0.8, 0.8)
+		GameTooltip:Show()
+	end
+end
+
+local function rowOnLeave(self)
+	self.hover:Hide()
+	GameTooltip:Hide()
+end
+
+local function rowOnClick(self, button)
+	local d = self.data
+	if self.kind == "quest" then
+		if button == "RightButton" then
+			ns.char.collapsed[d.questID] = not ns.char.collapsed[d.questID] or nil
+			Tracker.Render()
+		elseif IsShiftKeyDown() then
+			openInQuestLog(d.questID)
+		elseif Nav.IsQuest(d.questID) and not Nav.target.objectiveIndex then
+			Nav.Clear()
+		else
+			Tracker.NavigateQuest(d.questID)
+		end
+	elseif self.kind == "objective" then
+		if button == "RightButton" then return end
+		if Nav.IsQuest(d.questID) and Nav.target.objectiveIndex == d.index then
+			Nav.Clear()
+		else
+			Tracker.NavigateObjective(d.questID, d.index)
+		end
+	end
+end
+
+local function createRow()
+	local row = CreateFrame("Button", nil, content)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row:SetScript("OnEnter", rowOnEnter)
+	row:SetScript("OnLeave", rowOnLeave)
+	row:SetScript("OnClick", rowOnClick)
+
+	local hover = row:CreateTexture(nil, "BACKGROUND")
+	hover:SetTexture(Theme.white)
+	local h = Theme.colors.bgHover
+	hover:SetVertexColor(h[1], h[2], h[3], h[4])
+	hover:SetAllPoints()
+	hover:Hide()
+	row.hover = hover
+
+	local marker = row:CreateTexture(nil, "ARTWORK")
+	marker:SetTexture(Theme.white)
+	local a = Theme.colors.accent
+	marker:SetVertexColor(a[1], a[2], a[3], 1)
+	marker:SetWidth(2)
+	marker:SetPoint("TOPLEFT", 0, 0)
+	marker:SetPoint("BOTTOMLEFT", 0, 0)
+	marker:Hide()
+	row.marker = marker
+
+	row.text = Theme.Text(row, 12)
+	row.right = Theme.Text(row, 11, Theme.colors.muted)
+	row.right:SetJustifyH("RIGHT")
+	row.right:SetWordWrap(false)
+	return row
+end
+
+local function getRow()
+	usedRows = usedRows + 1
+	local row = rows[usedRows]
+	if not row then
+		row = createRow()
+		rows[usedRows] = row
+	end
+	row:Show()
+	return row
+end
+
+local function questRow(q, y, width)
+	local row = getRow()
+	row.kind, row.data = "quest", q
+	local navigating = Nav.IsQuest(q.questID)
+	row.marker:SetShown(navigating)
+
+	local color = q.failed and Theme.colors.failed or Theme.QuestLevelColor(q.level)
+	row.text:SetFont(Theme.fontBold, 12, "")
+	row.text:SetTextColor(color[1], color[2], color[3], 1)
+	local prefix = (q.level and q.level > 0) and ("[" .. q.level .. "] ") or ""
+	row.text:SetText(prefix .. q.title)
+	row.text:SetWordWrap(false)
+
+	local right
+	if q.failed then
+		right = Theme.Hex(Theme.colors.failed) .. "Fallita|r"
+	elseif q.complete then
+		right = Theme.Hex(Theme.colors.done) .. "Completa|r"
+	elseif distances[q.questID] then
+		right = Theme.Distance(distances[q.questID])
+	else
+		right = ""
+	end
+	row.right:SetText(right)
+
+	row:ClearAllPoints()
+	row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+	row:SetSize(width, QUEST_HEIGHT)
+	row.right:ClearAllPoints()
+	row.right:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
+	row.text:ClearAllPoints()
+	row.text:SetPoint("LEFT", row, "LEFT", PAD, 0)
+	row.text:SetPoint("RIGHT", row.right, "LEFT", -6, 0)
+	return QUEST_HEIGHT
+end
+
+local function objectiveRow(q, o, y, width, textOverride)
+	local row = getRow()
+	row.kind, row.data = "objective", { questID = q.questID, index = o and o.index }
+	local active = Nav.IsQuest(q.questID) and o and Nav.target.objectiveIndex == o.index
+	row.marker:SetShown(active)
+
+	local c = (o and o.finished) and Theme.colors.done or Theme.colors.muted
+	if textOverride then c = Theme.colors.done end
+	row.text:SetFont(Theme.font, 11, "")
+	row.text:SetTextColor(c[1], c[2], c[3], 1)
+	row.text:SetWordWrap(true)
+	row.text:SetText(textOverride or ("- " .. o.text))
+	row.right:SetText("")
+
+	local textWidth = width - PAD - INDENT - PAD
+	row.text:ClearAllPoints()
+	row.text:SetPoint("TOPLEFT", row, "TOPLEFT", PAD + INDENT, -2)
+	row.text:SetWidth(textWidth)
+	local h = math.ceil(row.text:GetStringHeight()) + 4
+	row:ClearAllPoints()
+	row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+	row:SetSize(width, h)
+	return h
+end
+
+--------------------------------------------------------------------------------
+-- Disegno
+--------------------------------------------------------------------------------
+
+-- Rettangolo di un frame in pixel dello schermo (i frame hanno scale diverse).
+local function screenRect(f)
+	if not (f and f.IsVisible and f:IsVisible() and f.GetRect) then return end
+	if f.GetEffectiveAlpha and (Safe.Value(f:GetEffectiveAlpha()) or 1) < 0.05 then return end
+	local l, b, w, h = f:GetRect()
+	if not (Safe.Numbers(l, b, w, h)) then return end
+	local s = f:GetEffectiveScale()
+	return l * s, b * s, (l + w) * s, (b + h) * s
+end
+
+-- Frame di Blizzard che il tracker non deve coprire (barre laterali, menu,
+-- borse). Se uno sta sotto il tracker, il tracker si accorcia.
+local OBSTACLES = {
+	"MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7",
+	"MicroMenuContainer", "MicroMenu", "BagsBar", "MicroButtonAndBagsBar",
+	"AFOActionBar1", "AFOActionBar2", "AFOActionBar3", "AFOActionBar4", "AFOActionBar5",
+	"AFOActionBar6", "AFOActionBar7", "AFOActionBar8", "AFOMicroMenu", "AFOInfoPanel",
+	"AFOHolderBuffs", "AFOHolderDebuffs", "AFOConsole",
+}
+
+local function spaceBelow()
+	local l, _, r, t = screenRect(frame)
+	if not l then return end
+	local limit
+	for _, name in ipairs(OBSTACLES) do
+		local ol, _, or_, ot = screenRect(_G[name])
+		if ol and ol < r and or_ > l and ot < t then
+			limit = math.max(limit or 0, ot)
+		end
+	end
+	if not limit then return end
+	return (t - limit - 8) / frame:GetEffectiveScale()
+end
+
+local function applyHeight(contentHeight)
+	local maxH = ns.db.tracker.maxHeight or 520
+	local room = spaceBelow()
+	if room and room > HEADER_HEIGHT + 40 then maxH = math.min(maxH, room) end
+	local h = math.min(contentHeight, maxH - HEADER_HEIGHT)
+	scroll:SetHeight(math.max(h, 1))
+	frame:SetHeight(HEADER_HEIGHT + h + (h > 0 and 4 or 0))
+	local needsScroll = contentHeight > h + 1
+	scroll:EnableMouseWheel(needsScroll)
+	if not needsScroll then scroll:SetVerticalScroll(0) end
+end
+
+function Tracker.Render()
+	if not frame then return end
+	usedRows = 0
+	local width = ns.db.tracker.width or 280
+	frame:SetWidth(width)
+	content:SetWidth(width)
+
+	local total = #quests
+	local done = 0
+	for _, q in ipairs(quests) do if q.complete then done = done + 1 end end
+	headerCount:SetText(total > 0 and (done .. "/" .. total) or "")
+
+	local y = 4
+	if not ns.char.trackerCollapsed then
+		if total == 0 then
+			local row = getRow()
+			row.kind, row.data = "empty", nil
+			row.marker:Hide()
+			row.text:SetFont(Theme.font, 11, "")
+			local m = Theme.colors.muted
+			row.text:SetTextColor(m[1], m[2], m[3], 1)
+			row.text:SetText("Nessuna quest nel registro.")
+			row.right:SetText("")
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+			row:SetSize(width, QUEST_HEIGHT)
+			row.text:ClearAllPoints()
+			row.text:SetPoint("LEFT", row, "LEFT", PAD, 0)
+			y = y + QUEST_HEIGHT
+		end
+		for _, q in ipairs(quests) do
+			y = y + questRow(q, y, width)
+			if not ns.char.collapsed[q.questID] then
+				if q.complete then
+					y = y + objectiveRow(q, nil, y, width, "- Torna a consegnarla")
+				else
+					for _, o in ipairs(q.objectives) do
+						y = y + objectiveRow(q, o, y, width)
+					end
+				end
+			end
+			y = y + 4
+		end
+	end
+
+	for i = usedRows + 1, #rows do rows[i]:Hide() end
+	content:SetHeight(math.max(y, 1))
+	applyHeight(ns.char.trackerCollapsed and 0 or y)
+	collapseButton.text:SetText(ns.char.trackerCollapsed and "+" or "-")
+end
+
+-- Ricostruisce i dati (con un piccolo ritardo per raggruppare gli eventi).
+local refreshPending = false
+function Tracker.Refresh()
+	if refreshPending then return end
+	refreshPending = true
+	C_Timer.After(0.15, function()
+		refreshPending = false
+		quests = collectQuests()
+		refreshDistances()
+		sortQuests()
+		Tracker.Render()
+		Tracker.FollowNavigatedQuest()
+	end)
+end
+
+--------------------------------------------------------------------------------
+-- La freccia segue la quest: quando avanzi o completi un obiettivo punta al
+-- successivo; quando la consegni si spegne.
+--------------------------------------------------------------------------------
+
+local function sameSpot(a, b)
+	return a and b and a.mapID == b.mapID and math.abs(a.x - b.x) < 0.001 and math.abs(a.y - b.y) < 0.001
+end
+
+function Tracker.FollowNavigatedQuest()
+	local t = Nav.target
+	if not (t and t.source == "quest") then return end
+	local q
+	for _, item in ipairs(quests) do
+		if item.questID == t.questID then q = item break end
+	end
+	if not q then
+		-- Durante i caricamenti il registro può risultare vuoto per un attimo:
+		-- spegniamo solo se il gioco conferma che la quest non c'è più.
+		local stillOn
+		if C_QuestLog.IsOnQuest then
+			stillOn = Safe.Call(C_QuestLog.IsOnQuest, t.questID)
+		else
+			stillOn = Safe.Call(C_QuestLog.GetLogIndexForQuestID, t.questID) ~= nil
+		end
+		if not stillOn and #quests > 0 then
+			Nav.Clear()
+			ns.Print("quest consegnata o rimossa: freccia spenta.")
+		end
+		return
+	end
+	if t.objectiveIndex then
+		for _, o in ipairs(q.objectives) do
+			if o.index == t.objectiveIndex and o.finished then
+				Tracker.NavigateQuest(q.questID, true)
+				return
+			end
+		end
+		return
+	end
+	local fresh = QS.NearestForQuest(q.questID)
+	if not fresh then return end
+	-- Cambia punto se la quest è passata alla consegna, o se c'è un punto
+	-- nettamente più vicino (evita che la freccia salti di continuo).
+	if (fresh.turnIn and not t.turnIn) then
+		Tracker.NavigateQuest(q.questID, true)
+	elseif not sameSpot(fresh, t) then
+		local status, current = Nav.Solve()
+		local better = QS.Distance(q.questID)
+		if status == "ok" and current and better and better < current - 40 then
+			Tracker.NavigateQuest(q.questID, true)
+		end
+	end
+end
+
+--------------------------------------------------------------------------------
+-- Tracker di Blizzard: lo nascondiamo per non averne due. Se il frame è
+-- protetto durante il combattimento aspettiamo la fine (come fa Questie).
+--------------------------------------------------------------------------------
+
+local blizzardHooked = false
+
+local function hideBlizzardTracker()
+	if not ns.db.tracker.hideBlizzard then return end
+	local f = ObjectiveTrackerFrame
+	if not f then return end
+	if InCombatLockdown() and f:IsProtected() then
+		ns.AfterCombat(hideBlizzardTracker)
+		return
+	end
+	if f:IsShown() then f:Hide() end
+	if not blizzardHooked then
+		blizzardHooked = true
+		f:HookScript("OnShow", function()
+			if ns.db.tracker.hideBlizzard then hideBlizzardTracker() end
+		end)
+	end
+end
+
+--------------------------------------------------------------------------------
+-- Costruzione
+--------------------------------------------------------------------------------
+
+local function build()
+	frame = CreateFrame("Frame", "AFOTrackerFrame", UIParent)
+	frame:SetWidth(ns.db.tracker.width or 280)
+	frame:SetHeight(HEADER_HEIGHT)
+	frame:SetFrameStrata("LOW")
+	frame:SetClampedToScreen(true)
+	frame:SetMovable(true)
+	Theme.Panel(frame)
+	ns.RestorePoint(frame, ns.db.tracker.point, { "TOPRIGHT", UIParent, "TOPRIGHT", -70, -230 })
+
+	local header = CreateFrame("Button", nil, frame)
+	header:SetPoint("TOPLEFT")
+	header:SetPoint("TOPRIGHT")
+	header:SetHeight(HEADER_HEIGHT)
+	header:RegisterForDrag("LeftButton")
+	header:SetScript("OnDragStart", function()
+		if not ns.db.locked or IsShiftKeyDown() then frame:StartMoving() end
+	end)
+	header:SetScript("OnDragStop", function()
+		frame:StopMovingOrSizing()
+		ns.db.tracker.point = ns.SavePoint(frame)
+	end)
+
+	local accent = header:CreateTexture(nil, "ARTWORK")
+	accent:SetTexture(Theme.white)
+	local a = Theme.colors.accent
+	accent:SetVertexColor(a[1], a[2], a[3], 1)
+	accent:SetHeight(2)
+	accent:SetPoint("BOTTOMLEFT", PAD, 0)
+	accent:SetWidth(28)
+
+	headerTitle = Theme.Text(header, 13, Theme.colors.text)
+	Theme.TitleFont(headerTitle, 15)
+	headerTitle:SetPoint("LEFT", PAD, 1)
+	headerTitle:SetText("Missioni")
+
+	collapseButton = CreateFrame("Button", nil, header)
+	collapseButton:SetSize(20, 20)
+	collapseButton:SetPoint("RIGHT", -4, 0)
+	collapseButton.text = Theme.Text(collapseButton, 16, Theme.colors.muted)
+	collapseButton.text:SetPoint("CENTER", 0, 1)
+	collapseButton:SetScript("OnClick", function()
+		ns.char.trackerCollapsed = not ns.char.trackerCollapsed
+		Tracker.Render()
+	end)
+
+	-- Pulsanti piccoli nell'intestazione: Trova e Opzioni.
+	local function iconButton(anchorTo, texture, tip, onClick)
+		local b = CreateFrame("Button", nil, header)
+		b:SetSize(18, 18)
+		b:SetPoint("RIGHT", anchorTo, "LEFT", -2, 0)
+		local t = b:CreateTexture(nil, "ARTWORK")
+		t:SetAllPoints()
+		t:SetTexture(texture)
+		t:SetVertexColor(0.75, 0.78, 0.82)
+		b:SetScript("OnEnter", function(self)
+			t:SetVertexColor(1, 1, 1)
+			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:AddLine(tip, 1, 1, 1)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function()
+			t:SetVertexColor(0.75, 0.78, 0.82)
+			GameTooltip:Hide()
+		end)
+		b:SetScript("OnClick", onClick)
+		return b
+	end
+	local ICON = ns.mediaPath .. "Icons\\"
+	local optionsButton = iconButton(collapseButton, ICON .. "menu.tga", "Opzioni di All For One",
+		function() if ns.ToggleOptions then ns.ToggleOptions() end end)
+	local findButton = iconButton(optionsButton, ICON .. "lfg.tga",
+		"Trova il più vicino: locanda, banca, volo, riparazioni...",
+		function(self) if ns.Finder then ns.Finder.ToggleMenu(frame) end end)
+	-- Guida: cosa fare adesso.
+	findButton = iconButton(findButton, ICON .. "map.tga",
+		"Guida: quest da consegnare e da prendere qui vicino",
+		function() if ns.Guide then ns.Guide.Toggle() end end)
+
+	headerCount = Theme.Text(header, 11, Theme.colors.muted)
+	headerCount:SetPoint("RIGHT", findButton, "LEFT", -6, 0)
+
+	scroll = CreateFrame("ScrollFrame", nil, frame)
+	scroll:SetPoint("TOPLEFT", 0, -HEADER_HEIGHT)
+	scroll:SetPoint("TOPRIGHT", 0, -HEADER_HEIGHT)
+	scroll:SetHeight(1)
+	scroll:SetScript("OnMouseWheel", function(self, delta)
+		local max = self:GetVerticalScrollRange()
+		local value = math.max(0, math.min(max, self:GetVerticalScroll() - delta * 40))
+		self:SetVerticalScroll(value)
+	end)
+
+	content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(ns.db.tracker.width or 280, 1)
+	scroll:SetScrollChild(content)
+	ns.RegisterMover(header, "Quest tracker (trascina qui)")
+end
+
+--------------------------------------------------------------------------------
+-- Avvio ed eventi
+--------------------------------------------------------------------------------
+
+local function resumeNavigation()
+	local pending = Nav.pendingQuest
+	if not pending then return end
+	Nav.pendingQuest = nil
+	for _, q in ipairs(quests) do
+		if q.questID == pending.questID then
+			if pending.objectiveIndex then
+				Tracker.NavigateObjective(pending.questID, pending.objectiveIndex)
+			else
+				Tracker.NavigateQuest(pending.questID, true)
+			end
+			return
+		end
+	end
+end
+
+ns.OnInit(build)
+
+ns.OnLogin(function()
+	hideBlizzardTracker()
+	Tracker.Refresh()
+
+	if QS.HasQuestie() then
+		QS.WhenReady(function()
+			Tracker.Refresh()
+			C_Timer.After(0.5, resumeNavigation)
+			-- Due tracker uguali confondono: suggeriamo di spegnere quello di Questie.
+			local profile = Questie.db and Questie.db.profile
+			if profile and profile.trackerEnabled and not ns.db.integration.hideQuestieTracker and not ns.char.questieTrackerHintShown then
+				ns.char.questieTrackerHintShown = true
+				ns.Print("anche il tracker di Questie è attivo. Se vuoi solo quello di All For One, spegnilo da /questie, sezione Tracker.")
+			end
+		end)
+		if Questie.API and Questie.API.RegisterForQuestUpdates then
+			pcall(Questie.API.RegisterForQuestUpdates, function() Tracker.Refresh() end)
+		end
+	else
+		C_Timer.After(3, resumeNavigation)
+		if C_AddOns and C_AddOns.DoesAddOnExist and Safe.Call(C_AddOns.DoesAddOnExist, "Questie") then
+			C_Timer.After(5, function()
+				ns.Print("Questie è installato ma spento per questo personaggio. Senza Questie la freccia non sa dove sono gli obiettivi: attiva Questie e QuestieDB nella lista AddOns.")
+			end)
+		end
+	end
+
+	-- Le distanze cambiano mentre cammini: le aggiorniamo ogni 3 secondi.
+	local ticks = 0
+	C_Timer.NewTicker(3, function()
+		if not frame or not frame:IsShown() or ns.char.trackerCollapsed then return end
+		if InCombatLockdown() then return end
+		refreshDistances()
+		ticks = ticks + 1
+		if ticks % 10 == 0 then sortQuests() end
+		Tracker.Render()
+		Tracker.FollowNavigatedQuest()
+	end)
+end)
+
+ns.On("QUEST_LOG_UPDATE", function() Tracker.Refresh() end)
+ns.On("QUEST_ACCEPTED", function() Tracker.Refresh() end)
+ns.On("QUEST_REMOVED", function() Tracker.Refresh() end)
+ns.On("QUEST_TURNED_IN", function() Tracker.Refresh() end)
+ns.On("ZONE_CHANGED_NEW_AREA", function() Tracker.Refresh() end)
+ns.On("PLAYER_ENTERING_WORLD", function()
+	Tracker.Refresh()
+	C_Timer.After(1, hideBlizzardTracker)
+end)
+
+ns.Listen("NAV_CHANGED", function()
+	sortQuests()
+	Tracker.Render()
+end)
+
+ns.Listen("POSITIONS_RESET", function()
+	if frame then ns.RestorePoint(frame, nil, { "TOPRIGHT", UIParent, "TOPRIGHT", -70, -230 }) end
+end)
+
+ns.Command("tracker", "mostra o nasconde il tracker", function()
+	if not frame then return end
+	frame:SetShown(not frame:IsShown())
+end)
+
+ns.Command("sort", "ordina per distanza o per zona", function()
+	ns.db.tracker.sortByDistance = not ns.db.tracker.sortByDistance
+	ns.Print(ns.db.tracker.sortByDistance and "ordine: dalla più vicina." or "ordine: per zona e livello.")
+	sortQuests()
+	Tracker.Render()
+end)
+
+ns.Command("blizzard", "mostra o nasconde il tracker di Blizzard", function()
+	ns.db.tracker.hideBlizzard = not ns.db.tracker.hideBlizzard
+	if ns.db.tracker.hideBlizzard then
+		hideBlizzardTracker()
+		ns.Print("tracker di Blizzard nascosto.")
+	else
+		ns.AfterCombat(function() if ObjectiveTrackerFrame then ObjectiveTrackerFrame:Show() end end)
+		ns.Print("tracker di Blizzard di nuovo visibile.")
+	end
+end)

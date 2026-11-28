@@ -1,0 +1,44 @@
+All For One!  -  interfaccia completa per WoW Forever
+=====================================================
+
+INSTALLAZIONE
+
+1. Copia la cartella "AllForOne" dentro la cartella degli add-on di WoW Forever:
+
+      ...\World of Warcraft\_forever_\Interface\AddOns\AllForOne
+
+2. Apri la cartella AllForOne\_installa e fai doppio click su:
+
+      Configura All For One.cmd
+
+   La finestra ti guida. Serve una chiave API di CurseForge, gratuita:
+   https://console.curseforge.com/  ->  accedi  ->  API Keys  ->  copia.
+   Ognuno usa la sua: non passare la tua chiave ad altri.
+
+3. Il configuratore scarica da solo gli add-on che servono, nelle versioni
+   per Forever (Questie, BugSack, BugGrabber, Pawn, OneForAll ...), e li
+   aggiorna ogni volta che accendi il PC e ogni giorno alle 18.
+
+4. Chiudi e riapri WoW Forever. Nella lista AddOns lascia attivi
+   All For One e Questie.
+
+IN GIOCO
+
+   /afo                  elenco dei comandi
+   /afo opzioni          impostazioni
+   /afo unlock           sposta le parti dell'interfaccia (griglia e calamita);
+                         poi /afo lock. Anche Shift + trascina.
+   /afo versione a       interfaccia completa in viola
+   /afo versione b       grafica originale di Blizzard, archi della vita
+                         (dopo il cambio scrivi /reload)
+   /afo console          rimette tutto al posto di partenza
+
+AGGIORNARE A MANO
+
+   Doppio click su "Configura All For One.cmd" di nuovo, oppure lancia
+   _forever_\AFO-Updater\update.ps1. Il registro e' in AFO-Updater\update.log.
+
+TOGLIERE L'AGGIORNAMENTO AUTOMATICO
+
+   Utilita' di pianificazione di Windows -> elimina l'operazione
+   "All For One - aggiorna add-on".
