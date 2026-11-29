@@ -369,7 +369,7 @@ end)
 -- Salva il punto di ancoraggio di un frame come tabella semplice.
 -- Quando lo hai appena trascinato si aggancia: alla griglia (8 px), ai bordi
 -- degli altri elementi di All For One, al centro e ai bordi dello schermo.
-local GRID, SNAP = 8, 10
+local GRID, SNAP = 8, 16
 
 local function rectOf(f)
 	local l, b, w, h = f:GetRect()
@@ -479,7 +479,7 @@ function showGrid(show, soft)
 		local step = GRID * 4
 		local function line(vertical, pos, strong)
 			local t = grid:CreateTexture(nil, "BACKGROUND")
-			if strong then t:SetColorTexture(0.68, 0.48, 1, 0.6) else t:SetColorTexture(1, 1, 1, 0.14) end
+			if strong then t:SetColorTexture(0.68, 0.48, 1, 0.75) else t:SetColorTexture(1, 1, 1, 0.22) end
 			if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) t:SetTexelSnappingBias(0) end
 			local thick = (strong and 2 or 1.2) / math.max(0.3, UIParent:GetEffectiveScale())
 			if vertical then
@@ -500,7 +500,7 @@ function showGrid(show, soft)
 	if grid then
 		grid:SetShown(show and ns.db.grid ~= false)
 		-- Con Shift + trascina (tutto bloccato) la griglia è più tenue.
-		grid:SetAlpha(soft and ns.db.locked and 0.55 or 1)
+		grid:SetAlpha(soft and ns.db.locked and 0.85 or 1)
 	end
 end
 ns.Listen("LOCK_CHANGED", function(locked) showGrid(not locked) end)
@@ -538,3 +538,40 @@ ns.OnLogin(function()
 		ns.Print("versione " .. tostring(v or "?") .. " caricata. /afo opzioni per le impostazioni.")
 	end)
 end)
+
+-- Rilevare il trascinamento in ogni caso: alcune finestre partono a muoversi
+-- senza passare dal metodo che agganciamo. Mentre il tasto sinistro è
+-- premuto guardiamo quale pezzo di All For One cambia posto sotto il mouse.
+do
+	local watch = CreateFrame("Frame")
+	local start, moving, acc = nil, nil, 0
+	watch:SetScript("OnUpdate", function(_, e)
+		acc = acc + e
+		if acc < 0.03 then return end
+		acc = 0
+		if not IsMouseButtonDown("LeftButton") then
+			if moving then moving = nil pcall(stopDragPreview) end
+			start = nil
+			return
+		end
+		-- Si può spostare solo da sbloccato o con Shift.
+		if ns.db.locked and not IsShiftKeyDown() then return end
+		if not start then
+			start = {}
+			for _, m in ipairs(movers) do
+				local f = m.frame
+				if f:IsShown() then start[f] = { f:GetLeft(), f:GetBottom() } end
+			end
+			return
+		end
+		if moving then return end
+		for f, p in pairs(start) do
+			local l, b = f:GetLeft(), f:GetBottom()
+			if l and p[1] and (math.abs(l - p[1]) > 1 or math.abs(b - p[2]) > 1) then
+				moving = f
+				pcall(startDragPreview, f)
+				return
+			end
+		end
+	end)
+end

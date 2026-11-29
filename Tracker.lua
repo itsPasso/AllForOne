@@ -736,3 +736,94 @@ ns.Command("blizzard", "mostra o nasconde il tracker di Blizzard", function()
 		ns.Print("tracker di Blizzard di nuovo visibile.")
 	end
 end)
+
+--------------------------------------------------------------------------------
+-- Sezioni del tracker di Blizzard aggiunte da altri add-on (es. "Profession
+-- reagents" di SkillUp Forever): stesso stile della lista Missioni.
+--   Solo caratteri, colori e uno sfondo nostro: la disposizione resta di
+--   Blizzard (toccarla renderebbe "sporco" il tracker).
+--------------------------------------------------------------------------------
+
+do
+	local function styleText(fs, size, bold, color)
+		if not (fs and fs.SetFont) then return end
+		pcall(Theme.SetFont, fs, size, "", bold)
+		fs:SetShadowOffset(1, -1)
+		fs:SetShadowColor(0, 0, 0, 0.9)
+		if color then fs:SetTextColor(color[1], color[2], color[3]) end
+	end
+
+	local function skinModule(m)
+		if not (m and m.GetObjectType) then return end
+		local a = Theme.colors.accent
+		if not m.afoBg then
+			local bg = CreateFrame("Frame", nil, m)
+			bg:SetPoint("TOPLEFT", m, "TOPLEFT", -8, 6)
+			bg:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 4, -6)
+			bg:SetFrameLevel(math.max(m:GetFrameLevel() - 1, 0))
+			Theme.Panel(bg)
+			m.afoBg = bg
+		end
+		local h = m.Header
+		if h and not h.afoSkinned then
+			h.afoSkinned = true
+			for _, r in ipairs({ h:GetRegions() }) do
+				if r:GetObjectType() == "Texture" then r:SetAlpha(0) end
+			end
+			local line = h:CreateTexture(nil, "ARTWORK")
+			line:SetColorTexture(a[1], a[2], a[3], 0.8)
+			line:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 0, 0)
+			line:SetSize(26, 2)
+			if h.MinimizeButton then
+				for _, r in ipairs({ h.MinimizeButton:GetRegions() }) do
+					if r:GetObjectType() == "Texture" then pcall(r.SetDesaturated, r, true) r:SetVertexColor(0.8, 0.76, 0.92) end
+				end
+			end
+		end
+		if h and h.Text then
+			Theme.TitleFont(h.Text, 15)
+			local t = Theme.colors.text
+			h.Text:SetTextColor(t[1], t[2], t[3])
+		end
+		-- Blocchi e righe.
+		local blocks = m.usedBlocks
+		if type(blocks) == "table" then
+			for _, group in pairs(blocks) do
+				if type(group) == "table" then
+					for _, block in pairs(group) do
+						if type(block) == "table" then
+							styleText(block.HeaderText, 12, true)
+							if type(block.usedLines) == "table" then
+								for _, line in pairs(block.usedLines) do
+									if type(line) == "table" then
+										styleText(line.Text, 11, false)
+										styleText(line.Dash, 11, false, Theme.colors.muted)
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	local function skinAll()
+		if not ns.db.tracker or ns.db.tracker.skinOthers == false then return end
+		local otf = ObjectiveTrackerFrame
+		local list = {}
+		if otf and type(otf.modules) == "table" then
+			for _, m in pairs(otf.modules) do list[#list + 1] = m end
+		end
+		if _G.SkillUpForeverObjectiveTracker then list[#list + 1] = _G.SkillUpForeverObjectiveTracker end
+		for _, m in ipairs(list) do
+			if m:IsShown() then pcall(skinModule, m) end
+		end
+	end
+
+	ns.OnLogin(function()
+		C_Timer.After(3, skinAll)
+		-- Le righe nascono a ogni aggiornamento del tracker: ripasso leggero.
+		C_Timer.NewTicker(2, skinAll)
+	end)
+end
