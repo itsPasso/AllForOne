@@ -147,11 +147,17 @@ local function onPinClick(pin, button)
 	Nav.Set({ mapID = mapID, x = x, y = y, source = "map", title = pinTitle(pin), subtitle = "Segnalino sulla mappa" })
 end
 
+-- I segnalini di Questie si chiamano QuestieFrame1, 2, 3... e crescono
+-- mentre giochi, con dei buchi: si riparte da dove eravamo arrivati e ci si
+-- ferma dopo 50 numeri mancanti di fila.
+local scanned = 0
 local function hookQuestiePins()
-	for i = 1, 600 do
+	local miss, i = 0, scanned + 1
+	while miss < 50 do
 		local f = _G["QuestieFrame" .. i]
-		if not f then break end
-		if not hookedPins[f] and f.HookScript then
+		if f then miss = 0 scanned = i else miss = miss + 1 end
+		i = i + 1
+		if f and not hookedPins[f] and f.HookScript then
 			hookedPins[f] = true
 			pcall(f.EnableMouse, f, true)
 			pcall(f.HookScript, f, "OnMouseUp", onPinClick)
