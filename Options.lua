@@ -994,11 +994,21 @@ function Quick.Toggle(anchor)
 end
 
 ns.On("MINIMAP_UPDATE_TRACKING", function() pcall(Quick.Refresh) end)
-ns.OnLogin(function()
-	if Minimap then
-		Minimap:HookScript("OnMouseUp", function(self, button)
-			if button == "RightButton" then Quick.Toggle(self) end
-		end)
-	end
-end)
+-- Tasto destro sulla minimappa: i segnalini sopra (raccolta, missioni) si
+-- prendono il click, quindi guardiamo noi quando il tasto destro viene
+-- rilasciato con il mouse sopra la mappa.
+do
+	local watch = CreateFrame("Frame")
+	local wasDown, startedOver = false, false
+	watch:SetScript("OnUpdate", function()
+		local down = IsMouseButtonDown("RightButton")
+		if down and not wasDown then
+			startedOver = Minimap and Minimap:IsVisible() and Minimap:IsMouseOver() or false
+		elseif not down and wasDown then
+			if startedOver and Minimap:IsMouseOver() then Quick.Toggle(Minimap) end
+			startedOver = false
+		end
+		wasDown = down
+	end)
+end
 ns.Command("rapido", "menu rapido: tracciamento e interruttori principali", function() Quick.Toggle() end)
