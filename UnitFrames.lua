@@ -902,7 +902,7 @@ ns.Toggle("Frame di giocatore e bersaglio", "Barra della vita col colore della c
 
 local Arcs = {}
 UF.Arcs = Arcs
-local ARC_TEX = { L = Theme.media .. "ArcL.tga", R = Theme.media .. "ArcR.tga", P = Theme.media .. "BarSlant.tga" }
+local ARC_TEX = { L = Theme.media .. "ArcL.tga", R = Theme.media .. "ArcR.tga", P = Theme.media .. "BarSlant.tga", Q = Theme.media .. "Shadow.tga" }
 -- Geometria delle immagini (64x256): centro del cerchio a R+6 px dal bordo.
 local ARC_R, ARC_PET_OFF = 186, 16
 local ARC_W, ARC_H = 70, 280
@@ -965,13 +965,13 @@ local function buildArc(side, unit)
 	local off = s * (ARC_R + 6) * (1 - k)
 	f.power = arcBar(f, side, ARC_W * k, ARC_H * k)
 	f.power:SetPoint(left and "LEFT" or "RIGHT", f.health, left and "LEFT" or "RIGHT", left and off or -off, 0)
-	-- Famiglio (solo a sinistra): arco esterno, più sottile e corto.
-	if left then
-		f.pet = arcBar(f, "P", ARC_W, ARC_H)
-		f.pet:SetPoint("LEFT", f.health, "LEFT", -ARC_PET_OFF * s, 0)
-		f.pet:SetStatusBarColor(0.45, 0.75, 0.35)
-		f.pet:Hide()
-	end
+	-- Arco esterno, più sottile e corto: a sinistra il famiglio, a destra
+	-- il bersaglio del bersaglio (chi sta colpendo il tuo bersaglio).
+	f.petUnit = left and "pet" or "targettarget"
+	f.pet = arcBar(f, left and "P" or "Q", ARC_W, ARC_H)
+	f.pet:SetPoint(left and "LEFT" or "RIGHT", f.health, left and "LEFT" or "RIGHT", left and -ARC_PET_OFF * s or ARC_PET_OFF * s, 0)
+	f.pet:SetStatusBarColor(0.45, 0.75, 0.35)
+	f.pet:Hide()
 	-- Valori vicino alla punta bassa dell'arco (verso il personaggio).
 	-- Numeri a metà arco, dalla parte del personaggio: vita, percentuale
 	-- accanto più tenue, risorsa sotto nel suo colore.
@@ -1021,9 +1021,11 @@ local function updateArc(f)
 	end
 	f.pwText:SetTextColor(soften(0.9, powerColor(unit)))
 	if f.pet then
-		if bool(UnitExists, "pet") then
-			local php, pmax = Safe.Call(UnitHealth, "pet"), Safe.Call(UnitHealthMax, "pet")
+		local pu = f.petUnit
+		if bool(UnitExists, pu) then
+			local php, pmax = Safe.Call(UnitHealth, pu), Safe.Call(UnitHealthMax, pu)
 			setBar(f.pet, php, pmax)
+			if pu ~= "pet" then f.pet:SetStatusBarColor(soften(0.85, healthColor(pu))) end
 			f.pet:Show()
 		else
 			f.pet:Hide()
@@ -1066,7 +1068,9 @@ local function moveExtras()
 	end
 	-- I riquadri rettangolari spariscono (restano solo per i calcoli).
 	-- Il famiglio ha il suo arco: il riquadro sparisce.
-	if frames.Pet then frames.Pet:SetAlpha(0) end
+	-- Famiglio e bersaglio del bersaglio hanno il loro arco: via i riquadri.
+	if frames.Pet then hideBlizzard(frames.Pet) end
+	if frames.TargetTarget then hideBlizzard(frames.TargetTarget) end
 	for _, f in ipairs({ P, T }) do
 		if f then
 			f:SetAlpha(0)
@@ -1101,6 +1105,8 @@ function Arcs.Build()
 	ns.Listen("LOCK_CHANGED", function(locked)
 		L:EnableMouse(not locked) R:EnableMouse(not locked)
 	end)
+	-- Il bersaglio del bersaglio non ha eventi: controllo leggero 4 volte al secondo.
+	C_Timer.NewTicker(0.25, function() if R:IsShown() then pcall(updateArc, R) end end)
 	pcall(updateArc, L)
 	pcall(updateArc, R)
 	pcall(moveExtras)
