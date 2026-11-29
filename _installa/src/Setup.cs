@@ -301,7 +301,7 @@ namespace AllForOneSetup
 				Location = new Point(28, 28), Size = new Size(590, 28), Checked = true, ForeColor = Colors.Text
 			};
 			p.Controls.Add(chkAuto);
-			Muted(p, "Controlla le nuove versioni per Forever di Questie, SkillUp Forever, GatherLite, Forever Dual Gathering, Lueur, BugSack, Pawn e degli altri add-on, e di All For One stesso. Le novità valgono dal successivo avvio del gioco.", 58, 60);
+			Muted(p, "Controlla le nuove versioni per Forever di Questie, SkillUp Forever, GatherLite, Forever Dual Gathering, BugSack, Pawn e degli altri add-on, e di All For One stesso. Le novità valgono dal successivo avvio del gioco.", 58, 60);
 			chkNow = new CheckBox
 			{
 				Text = "Scarica subito gli add-on",

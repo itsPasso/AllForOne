@@ -18,7 +18,7 @@ INSTALLAZIONE
        https://console.curseforge.com/ -> API keys) e la verifica
      - scarica All For One e gli add-on che servono, nelle versioni per
        Forever (Questie, SkillUp Forever, GatherLite, Forever Dual
-       Gathering, Lueur, BugSack, Pawn ...)
+       Gathering, BugSack, Pawn ...)
      - imposta l'aggiornamento automatico di tutto, All For One compreso:
        all'accesso a Windows e ogni giorno alle 18
 

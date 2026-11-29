@@ -14,7 +14,7 @@ Interfaccia completa per **World of Warcraft Forever** (client 1.60, Interface 1
 2. Chiudi WoW Forever e avvia il programma: ti guida passo passo.
    - trova la cartella di WoW Forever
    - ti chiede la chiave API di CurseForge (gratuita, personale: <https://console.curseforge.com/>) e la verifica
-   - scarica All For One e gli add-on che servono (Questie, SkillUp Forever, GatherLite, Forever Dual Gathering, Lueur, BugSack, Pawn ...) nelle versioni per Forever
+   - scarica All For One e gli add-on che servono (Questie, SkillUp Forever, GatherLite, Forever Dual Gathering, BugSack, Pawn ...) nelle versioni per Forever
    - imposta l'aggiornamento automatico di tutto, **All For One compreso**: all'accesso a Windows e ogni giorno alle 18
 3. Apri WoW Forever.
 
