@@ -516,6 +516,20 @@ function Console.ApplyB(full)
 	putIn(StanceBar, holders.Stance, "BOTTOMRIGHT")
 	putIn(BuffFrame, holders.Buffs, "TOPRIGHT")
 	putIn(DebuffFrame, holders.Debuffs, "TOPRIGHT")
+	-- Barre del famiglio e delle posture: a metà fuori dal combattimento,
+	-- come le spell.
+	if not Console.petFader then
+		Console.petFader = C_Timer.NewTicker(0.35, function()
+			if not Console.IsB() or ns.db.bars.oocFade == false then return end
+			local active = not ns.db.locked or (ns.Bars and ns.Bars.Active and ns.Bars.Active())
+			for _, bar in ipairs({ PetActionBar, StanceBar }) do
+				if bar and bar.SetAlpha then
+					local over = bar:IsMouseOver(4, -4, -4, 4)
+					bar:SetAlpha((active or over) and 1 or 0.5)
+				end
+			end
+		end)
+	end
 	placeMinimapB()
 	hookMinimap()
 	-- Minaccia al centro, sotto archi e barra di lancio (una volta sola: poi

@@ -25,6 +25,8 @@ local Safe, Theme = ns.Safe, ns.Theme
 local Bars = {}
 ns.Bars = Bars
 
+local lastPress = 0 -- ultimo tasto premuto sulle barre (per la versione B)
+
 -- page: pagina di slot che la barra usa (slot = (page - 1) * 12 + n).
 local DEFS = {
 	{ id = 1, label = "Barra 1 (principale)", blizz = { "MainActionBar", "MainMenuBar" }, binding = "ACTIONBUTTON", page = 1, paged = true },
@@ -101,6 +103,7 @@ local function updateCooldown(b, a)
 		pcall(function()
 			local _, duration = GetActionCooldown(a)
 			if duration and duration > 2 then cd.afoLong = true end
+			cd.afoDur = duration
 		end)
 	end
 	if C_ActionBar and C_ActionBar.GetActionCooldownDuration and cd.SetCooldownFromDurationObject then
@@ -335,6 +338,9 @@ local function createButton(bar, def, i)
 	ra:SetToAlpha(0)
 	ra:SetDuration(0.4)
 	cd:HookScript("OnCooldownDone", function()
+		-- Ricarica lunga finita: avviso al centro (CombatText.lua).
+		local ok, long = pcall(function() return cd.afoDur and cd.afoDur >= 20 end)
+		if ok and long and b.hasAction then ns.Fire("AFO_SPELL_READY", b.icon:GetTexture()) end
 		if ns.db.bars.effects ~= false and cd.afoLong then
 			cd.afoLong = false
 			rg:Stop() rg:Play()
@@ -373,6 +379,7 @@ local function createButton(bar, def, i)
 		if attr == "action" then updateButton(self) end
 	end)
 	b:HookScript("PostClick", function(self)
+		lastPress = GetTime()
 		updateState(self)
 		if ns.db.bars.effects ~= false and self.hasAction then self.pressAnim:Stop() self.pressAnim:Play() end
 	end)
@@ -422,7 +429,20 @@ local function layout(bar)
 	if c.enabled then bar:Show() else bar:Hide() end
 end
 
+-- Le barre devono essere piene? (in combattimento o subito dopo un tasto)
+function Bars.Active()
+	return InCombatLockdown() or (GetTime() - lastPress < 4)
+end
+
 local function updateFade(bar)
+	-- Versione B: fuori dal combattimento le spell vanno a metà, piene in
+	-- combattimento, col mouse sopra o per qualche secondo dopo un tasto.
+	if ns.db.variant == "B" and ns.db.bars.oocFade ~= false and ns.db.locked and not bar.cfg.fade then
+		local over = bar:IsMouseOver(4, -4, -4, 4) or (SpellFlyout and SpellFlyout:IsShown())
+		local active = InCombatLockdown() or over or dragging or (GetTime() - lastPress < 4)
+		bar:SetAlpha(active and 1 or 0.5)
+		return
+	end
 	if not bar.cfg.fade or not ns.db.locked then
 		bar:SetAlpha(1)
 		return
@@ -730,6 +750,8 @@ ev:SetScript("OnEvent", function(_, event, arg1)
 			if id and spellOf(b) == id then
 				b.glow:SetShown(show)
 				if show then b.glow.pulse:Play() else b.glow.pulse:Stop() end
+				if show and not b.afoProcAlerted then ns.Fire("AFO_PROC", b.icon:GetTexture()) end
+				b.afoProcAlerted = show
 			end
 		end)
 	else
