@@ -166,8 +166,19 @@ function Window:button(bag, slot)
 	end
 	b = created
 	b:SetID(slot)
-	b.bagID = bag
-	if b.SetBagID then pcall(b.SetBagID, b, bag) end
+	-- La borsa la legge il gioco dal contenitore (holder:SetID). NON scrivere
+	-- b.bagID né chiamare SetBagID da qui: un valore scritto da un add-on
+	-- rende "sporco" l'uso dell'oggetto e il gioco blocca pozioni e oggetti
+	-- (ADDON_ACTION_BLOCKED su UseContainerItem). Solo se il gioco non sa
+	-- ricavarla da solo la impostiamo, e lo segnaliamo.
+	local okG, got = pcall(b.GetBagID, b)
+	if not (okG and got == bag) then
+		if b.SetBagID then pcall(b.SetBagID, b, bag) end
+		if not self.warned then
+			self.warned = true
+			ns.Print("borse: il gioco non ricava la borsa dal contenitore (" .. tostring(got) .. "), uso il metodo di riserva.")
+		end
+	end
 	styleButton(b)
 	self.slots[key] = b
 	return b
