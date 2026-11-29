@@ -164,6 +164,11 @@ local function build()
 		elapsed = elapsed + e
 		if elapsed < 0.3 then return end
 		elapsed = 0
+		-- Fuori dal combattimento e senza bersaglio non c'è minaccia da calcolare.
+		if not InCombatLockdown() and not UnitExists("target") then
+			if frame and frame:IsShown() and ns.db.locked then frame:Hide() end
+			return
+		end
 		local ok, err = pcall(update)
 		if not ok then geterrorhandler()(err) end
 	end)

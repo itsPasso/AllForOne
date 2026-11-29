@@ -195,6 +195,8 @@ function Prof.Update()
 	if not panel then return end
 	local win = tradeWindow()
 	if not (win and ns.db.prof.assistant) then panel:Hide() return end
+	-- SkillUp Forever fa già da assistente dentro la finestra: niente doppioni.
+	if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("SkillUpForever") then panel:Hide() return end
 	panel:ClearAllPoints()
 	panel:SetPoint("TOPLEFT", win, "TOPRIGHT", 6, 0)
 	panel:Show()

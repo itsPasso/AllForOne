@@ -843,6 +843,12 @@ function UF.Build()
 		hideBlizzard(TargetFrame)
 		hideBlizzard(FocusFrame)
 		hideBlizzard(PetFrame)
+		-- Barra di lancio: resta solo la nostra (viola), non quella di Blizzard.
+		if frames.Player.castbar then
+			hideBlizzard(PlayerCastingBarFrame)
+			hideBlizzard(CastingBarFrame)
+			hideBlizzard(PetCastingBarFrame)
+		end
 		if ns.db.uf.party then
 			hideBlizzard(PartyFrame)
 			hideBlizzard(CompactPartyFrame)

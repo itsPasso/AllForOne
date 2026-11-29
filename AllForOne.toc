@@ -3,7 +3,7 @@
 ## Notes: Complete UI: quest tracker, GPS arrow, gathering nodes, info panel, new unit frames and window style. /afo
 ## Notes-itIT: Interfaccia completa: quest tracker, freccia GPS, punti di raccolta, pannello info, frame e finestre nuove. /afo
 ## Author: Passo
-## Version: 0.30.0
+## Version: 0.31.0
 ## SavedVariables: AllForOneDB
 ## SavedVariablesPerCharacter: AllForOneCharDB
 ## OptionalDeps: Questie
@@ -38,4 +38,5 @@ Comfort.lua
 InfoPanel.lua
 Finder.lua
 Preview.lua
+Profiles.lua
 Options.lua

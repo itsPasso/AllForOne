@@ -197,3 +197,29 @@ ns.Command("diag", "controlla quali funzioni del gioco sono disponibili", functi
 	end
 	if GetNumTalentTabs then print("  schede talenti classiche: " .. tostring(ns.Safe.Call(GetNumTalentTabs))) end
 end)
+
+-- /afo prestazioni: quanto pesano All For One e gli altri add-on.
+ns.Command("prestazioni", "memoria e CPU degli add-on", function()
+	if UpdateAddOnMemoryUsage then pcall(UpdateAddOnMemoryUsage) end
+	local list = {}
+	local n = (C_AddOns and C_AddOns.GetNumAddOns and C_AddOns.GetNumAddOns()) or 0
+	for i = 1, n do
+		local name = C_AddOns.GetAddOnInfo(i)
+		if name and C_AddOns.IsAddOnLoaded(i) then
+			local mem = GetAddOnMemoryUsage and GetAddOnMemoryUsage(i) or 0
+			local cpu
+			if C_AddOnProfiler and C_AddOnProfiler.GetAddOnMetric and Enum and Enum.AddOnProfilerMetric then
+				local ok, v = pcall(C_AddOnProfiler.GetAddOnMetric, name, Enum.AddOnProfilerMetric.RecentAverageTime)
+				if ok then cpu = v end
+			end
+			list[#list + 1] = { name = name, mem = mem, cpu = cpu }
+		end
+	end
+	table.sort(list, function(a, b) return (a.cpu or a.mem / 1e6) > (b.cpu or b.mem / 1e6) end)
+	ns.Print("add-on caricati, dal più pesante:")
+	for i = 1, math.min(12, #list) do
+		local e = list[i]
+		local cpu = e.cpu and string.format("  %.3f ms/frame", e.cpu) or ""
+		print(string.format("  %s: %.1f MB%s", e.name, e.mem / 1024, cpu))
+	end
+end)

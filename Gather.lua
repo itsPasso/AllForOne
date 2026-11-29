@@ -393,6 +393,8 @@ function Gather.RefreshPins()
 		refreshQueued = false
 		if not Pins then return end
 		clearPins()
+		-- GatherLite disegna già i nodi: niente doppioni (restano freccia e comandi).
+		if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("GatherLite") then return end
 		local g = ns.db.gather
 		local here = Nav.PlayerMap()
 		local shownOnMap = WorldMapFrame and WorldMapFrame:IsShown() and WorldMapFrame:GetMapID()

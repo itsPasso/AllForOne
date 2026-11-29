@@ -3,24 +3,29 @@ All For One!  -  interfaccia completa per WoW Forever
 
 INSTALLAZIONE
 
-1. Copia la cartella "AllForOne" dentro la cartella degli add-on di WoW Forever:
+1. Chiudi WoW Forever.
 
-      ...\World of Warcraft\_forever_\Interface\AddOns\AllForOne
+2. Fai doppio click su:
 
-2. Apri la cartella AllForOne\_installa e fai doppio click su:
+      Installa All For One.exe
 
-      Configura All For One.cmd
+   (lo trovi nelle Releases di https://github.com/itsPasso/AllForOne
+   oppure qui, nella cartella AllForOne\_installa)
 
-   La finestra ti guida. Serve una chiave API di CurseForge, gratuita:
-   https://console.curseforge.com/  ->  accedi  ->  API Keys  ->  copia.
-   Ognuno usa la sua: non passare la tua chiave ad altri.
+   Il programma ti guida passo passo:
+     - trova da solo la cartella di WoW Forever (o la scegli con "Sfoglia")
+     - ti chiede la chiave API di CurseForge (gratuita, personale:
+       https://console.curseforge.com/ -> API keys) e la verifica
+     - scarica All For One e gli add-on che servono, nelle versioni per
+       Forever (Questie, SkillUp Forever, GatherLite, Forever Dual
+       Gathering, Lueur, BugSack, Pawn ...)
+     - imposta l'aggiornamento automatico di tutto, All For One compreso:
+       all'accesso a Windows e ogni giorno alle 18
 
-3. Il configuratore scarica da solo gli add-on che servono, nelle versioni
-   per Forever (Questie, BugSack, BugGrabber, Pawn, OneForAll ...), e li
-   aggiorna ogni volta che accendi il PC e ogni giorno alle 18.
+   Windows potrebbe avvisare che il programma non e' firmato: "Ulteriori
+   informazioni" -> "Esegui comunque". Il codice e' in _installa\src.
 
-4. Chiudi e riapri WoW Forever. Nella lista AddOns lascia attivi
-   All For One e Questie.
+3. Apri WoW Forever. Nella lista AddOns lascia attivi All For One e Questie.
 
 IN GIOCO
 
@@ -31,14 +36,15 @@ IN GIOCO
    /afo versione a       interfaccia completa in viola
    /afo versione b       grafica originale di Blizzard, archi della vita
                          (dopo il cambio scrivi /reload)
+   /afo segui            la freccia segue da sola la guida delle missioni
+   /afo profilo          salva, carica e condividi la disposizione
    /afo console          rimette tutto al posto di partenza
 
 AGGIORNARE A MANO
 
-   Doppio click su "Configura All For One.cmd" di nuovo, oppure lancia
-   _forever_\AFO-Updater\update.ps1. Il registro e' in AFO-Updater\update.log.
+   Rilancia "Installa All For One.exe", oppure _forever_\AFO-Updater\update.ps1.
+   Il registro e' in AFO-Updater\update.log.
 
 TOGLIERE L'AGGIORNAMENTO AUTOMATICO
 
-   Utilita' di pianificazione di Windows -> elimina l'operazione
-   "All For One - aggiorna add-on".
+   Rilancia il programma e togli la spunta "Aggiorna tutto in automatico".

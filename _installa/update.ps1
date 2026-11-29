@@ -32,6 +32,10 @@ $curse = [ordered]@{
     818963  = 'OneForAll'
     1735937 = 'OpenMap'
     1715142 = 'Journey Guides'
+    1705762 = 'SkillUp Forever'         # professioni: skill-up, costi, percorso 1-300
+    1744617 = 'Forever Dual Gathering'  # erbe e minerali insieme sulla minimappa
+    334918  = 'GatherLite'              # nodi di raccolta su mappa e minimappa
+    1732324 = 'Lueur'                   # bagliore su vene, erbe, forzieri
 }
 $FOREVER_TYPE = 88568   # gameVersionTypeId di "WoW Forever" su CurseForge
 $keyFile = Join-Path $root 'curseforge.key'
@@ -80,10 +84,12 @@ function Install-Zip($label, $url) {
             return $false
         }
         New-Item -ItemType Directory -Force $backup | Out-Null
+        $moved = 0
         foreach ($f in $folders) {
             $target = Join-Path $addons $f.Name
             # Copia di sviluppo (con repository git): non la tocchiamo.
             if (Test-Path (Join-Path $target '.git')) { Write-Log "$($f.Name) e' una copia di sviluppo, non la sostituisco"; continue }
+            $moved++
             $old = Join-Path $backup $f.Name
             if (Test-Path $old) { Remove-Item $old -Recurse -Force }
             if (Test-Path $target) { Move-Item $target $old }
@@ -109,9 +115,8 @@ if (Test-Path $keyFile) {
             $stateKey = "cf:$id"
             if ($known[$stateKey] -eq [string]$file.id) { Write-Log "$name aggiornato ($($file.fileName))"; continue }
             $url = $file.downloadUrl
-            if (-not $url) {
-                $url = 'https://edge.forgecdn.net/files/{0}/{1}/{2}' -f [math]::Floor($file.id / 1000), ($file.id % 1000), $file.fileName
-            }
+            # Senza link l'autore non permette il download da app esterne: rispettiamo la scelta.
+            if (-not $url) { Write-Log "$name non scaricabile da app esterne (scelta dell'autore), salto"; continue }
             if (Install-Zip "$name $($file.fileName)" $url) { $known[$stateKey] = [string]$file.id }
         } catch {
             Write-Log "$name errore: $($_.Exception.Message)"
@@ -155,7 +160,7 @@ foreach ($repo in $repos) {
         }
         Remove-Item $work -Recurse -Force
         $known[$repo] = $tag
-        Write-Log "$repo installato $tag ($($folders.Name -join ', '))"
+        if ($moved -gt 0) { Write-Log "$repo installato $tag ($($folders.Name -join ', '))" }
     } catch {
         Write-Log "$repo errore: $($_.Exception.Message)"
     }

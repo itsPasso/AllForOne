@@ -968,7 +968,8 @@ local function skinWindow(frame)
 	hooksecurefunc(frame, "Show", function() dirty = true end)
 	frame:HookScript("OnUpdate", function(self, e)
 		elapsed = elapsed + e
-		if elapsed < (dirty and 0.3 or 2.5) then return end
+		-- Ripasso leggero: subito dopo un click, altrimenti ogni 6 secondi.
+		if elapsed < (dirty and 0.3 or 6) then return end
 		elapsed = 0
 		dirty = false
 		pcall(cleanPass, self)

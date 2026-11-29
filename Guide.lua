@@ -274,3 +274,97 @@ end
 
 ns.Command("guida", "cosa fare adesso: quest da consegnare e da prendere vicino", function() Guide.Toggle() end)
 ns.On("QUEST_LOG_UPDATE", function() if frame and frame:IsShown() then C_Timer.After(0.5, function() pcall(Guide.Update) end) end end)
+
+--------------------------------------------------------------------------------
+-- Segui la guida: la freccia sceglie da sola il prossimo passo e passa al
+-- successivo quando prendi, completi o consegni una missione.
+--   Priorità: consegne vicine, poi obiettivi delle missioni attive, poi
+--   missioni nuove adatte al tuo livello. A parità, la più vicina.
+--   /afo guida segui   accende o spegne
+--------------------------------------------------------------------------------
+
+local function activeObjectives()
+	local out = {}
+	local n = Safe.Call(C_QuestLog.GetNumQuestLogEntries) or 0
+	for i = 1, n do
+		local info = Safe.Call(C_QuestLog.GetInfo, i)
+		if info and not info.isHeader and info.questID and info.questID > 0 and not info.isHidden then
+			if not Safe.Call(C_QuestLog.IsComplete, info.questID) then
+				local d = ns.QuestSource and ns.QuestSource.Distance(info.questID)
+				if d then out[#out + 1] = { kind = "quest", questID = info.questID, title = info.title, distance = d } end
+			end
+		end
+	end
+	return out
+end
+
+local lastStep
+local function bestStep()
+	local best, bestScore
+	local function consider(list, weight)
+		for _, s in ipairs(list) do
+			if s.distance then
+				local score = s.distance * weight
+				-- Il passo che stai già seguendo ha un vantaggio: la freccia non
+				-- deve cambiare idea a ogni passo che fai.
+				if lastStep == s.kind .. ":" .. tostring(s.questID) then score = score * 0.75 end
+				if not bestScore or score < bestScore then best, bestScore = s, score end
+			end
+		end
+	end
+	consider(turnIns(), 0.7)          -- consegnare conviene: XP subito
+	consider(activeObjectives(), 1.0)
+	local avail = pickups()
+	consider(avail, 1.3)              -- missioni nuove solo se più comode
+	return best
+end
+
+function Guide.FollowNext(reason)
+	if not ns.db.guide.follow then return end
+	local s = bestStep()
+	if not s then return end
+	local key = s.kind .. ":" .. tostring(s.questID)
+	if key == lastStep and reason ~= "force" then return end
+	lastStep = key
+	if s.kind == "pickup" then
+		local ZoneDB = module("ZoneDB")
+		local mapID = ZoneDB and Safe.Call(ZoneDB.GetUiMapIdByAreaId, ZoneDB, s.areaID)
+		if mapID then
+			Nav.Set({ mapID = mapID, x = s.spawn[1] / 100, y = s.spawn[2] / 100, source = "guide",
+				title = s.title, subtitle = s.giver and ("Prendi da " .. s.giver) or "Missione da prendere" })
+		end
+	elseif ns.Tracker then
+		ns.Tracker.NavigateQuest(s.questID, true)
+	end
+end
+
+local followQueued = false
+local function queueFollow()
+	if not ns.db.guide.follow or followQueued then return end
+	followQueued = true
+	C_Timer.After(1, function() followQueued = false pcall(Guide.FollowNext) end)
+end
+ns.On("QUEST_ACCEPTED", queueFollow)
+ns.On("QUEST_TURNED_IN", function() lastStep = nil queueFollow() end)
+-- Il registro si aggiorna spesso: al massimo un controllo ogni 5 secondi.
+local lastLogCheck = 0
+ns.On("QUEST_LOG_UPDATE", function()
+	if GetTime() - lastLogCheck < 5 then return end
+	lastLogCheck = GetTime()
+	queueFollow()
+end)
+ns.Listen("NAV_ARRIVED", function() C_Timer.After(3, queueFollow) end)
+ns.OnLogin(function() C_Timer.After(5, function() if ns.db.guide.follow then pcall(Guide.FollowNext, "force") end end) end)
+
+ns.Command("segui", "la freccia segue da sola la guida (missioni vicine, consegne, nuove)", function()
+	ns.db.guide.follow = not ns.db.guide.follow
+	if ns.db.guide.follow then
+		ns.Print("segui la guida: acceso. La freccia passa da sola al prossimo passo.")
+		lastStep = nil
+		pcall(Guide.FollowNext, "force")
+	else
+		ns.Print("segui la guida: spento.")
+	end
+end)
+ns.Toggle("Guida", "Segui la guida: la freccia sceglie da sola il prossimo passo", "guide", "follow",
+	function(v) if v then lastStep = nil pcall(Guide.FollowNext, "force") end end)
