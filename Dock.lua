@@ -724,12 +724,18 @@ do
 		for _, cf in ipairs(frames) do tabs[#tabs + 1] = _G[cf:GetName() .. "Tab"] end
 		local chatFull = not on or editing() or over(frames) or over(tabs) or now < wake.chat
 		for _, cf in ipairs(frames) do fadeTo(cf, chatFull and 1 or IDLE, dt) end
-		-- Missioni
+		-- Missioni (e le sezioni degli altri add-on sotto, come un blocco solo)
 		local tr = AFOTrackerFrame
-		if tr and tr:IsShown() then
-			local full = not on or over({ tr }) or now < wake.quests
-			fadeTo(tr, full and 1 or IDLE, dt)
+		local extra = {}
+		for _, x in ipairs(ns.dimExtra or {}) do
+			if x.frame:IsShown() then extra[#extra + 1] = x end
 		end
+		local hits = {}
+		if tr then hits[1] = tr end
+		for _, x in ipairs(extra) do hits[#hits + 1] = x.hit end
+		local full = not on or over(hits) or now < wake.quests
+		if tr and tr:IsShown() then fadeTo(tr, full and 1 or IDLE, dt) end
+		for _, x in ipairs(extra) do fadeTo(x.frame, full and 1 or IDLE, dt) end
 	end)
 
 	-- Un messaggio nuovo in chat la riaccende.

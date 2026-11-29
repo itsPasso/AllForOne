@@ -772,3 +772,233 @@ ns.Command("talenti", "pianificatore dei talenti (configurazioni, piano, build c
 	panel:Show()
 	Talents.Refresh()
 end)
+
+--------------------------------------------------------------------------------
+-- ! e ? nell'elenco delle missioni della mappa (M)
+--   Solo il testo del titolo: l'elenco resta di Blizzard.
+--------------------------------------------------------------------------------
+
+do
+	local MARK_TODO, MARK_DONE, MARK_FAIL = "|cffffd100!|r ", "|cffffd100?|r ", "|cffff5050x|r "
+
+	local function mark(button)
+		local id = button.questID
+		local fs = button.Text or (button.GetFontString and button:GetFontString())
+		if not (id and fs and fs.GetText) then return end
+		local ok, text = pcall(fs.GetText, fs)
+		if not ok or type(text) ~= "string" or text == "" then return end
+		text = text:gsub("^|cffffd100[!?]|r ", ""):gsub("^|cffff5050x|r ", "")
+		local failed = C_QuestLog.IsFailed and C_QuestLog.IsFailed(id)
+		local done = C_QuestLog.IsComplete and C_QuestLog.IsComplete(id)
+		fs:SetText((failed and MARK_FAIL or done and MARK_DONE or MARK_TODO) .. text)
+	end
+
+	local function markAll()
+		local sf = QuestScrollFrame
+		if not (sf and sf:IsVisible()) then return end
+		local pool = sf.titleFramePool or sf.TitleFramePool
+		if pool and pool.EnumerateActive then
+			for b in pool:EnumerateActive() do pcall(mark, b) end
+			return
+		end
+		-- Riserva: cerca i titoli tra i figli dell'elenco.
+		local function walk(f, depth)
+			if depth > 4 then return end
+			for _, c in ipairs({ f:GetChildren() }) do
+				if c.questID and c:IsShown() then pcall(mark, c) end
+				walk(c, depth + 1)
+			end
+		end
+		walk(sf.Contents or sf, 1)
+	end
+
+	local function later() C_Timer.After(0, function() pcall(markAll) end) end
+	ns.OnLogin(function()
+		if type(QuestLogQuests_Update) == "function" then hooksecurefunc("QuestLogQuests_Update", later) end
+		if QuestScrollFrame then QuestScrollFrame:HookScript("OnShow", later) end
+		if WorldMapFrame then WorldMapFrame:HookScript("OnShow", function() C_Timer.After(0.2, function() pcall(markAll) end) end) end
+	end)
+	ns.On("QUEST_LOG_UPDATE", later)
+end
+
+--------------------------------------------------------------------------------
+-- Menu rapido: tracciamento della minimappa e interruttori principali
+--   Si apre da: menu Altro, tasto destro sulla minimappa, /afo rapido.
+--------------------------------------------------------------------------------
+
+local Quick = {}
+ns.Quick = Quick
+
+local qmenu, qrows = nil, {}
+
+local function trackingItems()
+	local list = {}
+	local get = C_Minimap and C_Minimap.GetNumTrackingTypes
+	local n = get and get() or 0
+	for i = 1, n do
+		local ok, info = pcall(C_Minimap.GetTrackingInfo, i)
+		if ok and type(info) == "table" and info.name then
+			list[#list + 1] = {
+				label = info.name, icon = info.texture,
+				get = function()
+					local ok2, now = pcall(C_Minimap.GetTrackingInfo, i)
+					return ok2 and now and now.active
+				end,
+				set = function(v) pcall(C_Minimap.SetTracking, i, v) end,
+			}
+		end
+	end
+	return list
+end
+
+local function aflag(path, key, default)
+	return function()
+		local t = ns.db[path]
+		local v = (type(t) == "table") and t[key] or nil
+		if v == nil then return default end
+		return v
+	end
+end
+
+local function interfaceItems()
+	return {
+		{ label = "Chat e missioni più scure quando non le usi", get = function() return ns.db.dimIdle ~= false end, set = function(v) ns.db.dimIdle = v end },
+		{ label = "Spell più scure fuori dal combattimento (B)", get = function() return ns.db.bars.oocFade ~= false end, set = function(v) ns.db.bars.oocFade = v end },
+		{ label = "Griglia e calamita quando sposti", get = function() return ns.db.grid ~= false end, set = function(v) ns.db.grid = v end },
+		{ label = "Contatore danni in combattimento", get = aflag("meter", "enabled", true), set = function(v) ns.db.meter.enabled = v end },
+		{ label = "Avvisi al centro (proc, ricariche)", get = aflag("alerts", "proc", true),
+		  set = function(v) ns.db.alerts.proc = v ns.db.alerts.ready = v end },
+		{ label = "Bordo rosso con la vita bassa", get = aflag("alerts", "lowHealth", true), set = function(v) ns.db.alerts.lowHealth = v end },
+		{ label = "Barra della minaccia", get = aflag("threat", "enabled", true), set = function(v) ns.db.threat.enabled = v end },
+		{ label = "Numeri di combattimento", get = aflag("combatText", "enabled", true), set = function(v) ns.db.combatText.enabled = v end },
+		{ label = "Segui la guida (freccia automatica)", get = aflag("guide", "follow", false),
+		  set = function(v) if (ns.db.guide.follow and true or false) ~= v and ns.commands.segui then ns.commands.segui() end end },
+	}
+end
+
+local function qrow(i)
+	if qrows[i] then return qrows[i] end
+	local r = CreateFrame("Button", nil, qmenu)
+	r:SetHeight(22)
+	r.hl = r:CreateTexture(nil, "BACKGROUND")
+	r.hl:SetAllPoints()
+	r.hl:SetColorTexture(1, 1, 1, 0.07)
+	r.hl:Hide()
+	r.box = r:CreateTexture(nil, "ARTWORK")
+	r.box:SetSize(12, 12)
+	r.box:SetPoint("LEFT", 6, 0)
+	r.boxBorder = CreateFrame("Frame", nil, r)
+	r.boxBorder:SetAllPoints(r.box)
+	Theme.Border(r.boxBorder, 0.6, 0.56, 0.72, 1, "OVERLAY")
+	r.icon = r:CreateTexture(nil, "ARTWORK")
+	r.icon:SetSize(16, 16)
+	r.icon:SetPoint("LEFT", r.box, "RIGHT", 8, 0)
+	r.text = r:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(r.text, 12, "")
+	r.text:SetJustifyH("LEFT")
+	r.text:SetWordWrap(false)
+	r:SetScript("OnEnter", function(self) self.hl:Show() end)
+	r:SetScript("OnLeave", function(self) self.hl:Hide() end)
+	r:SetScript("OnClick", function(self)
+		if not self.item then return end
+		self.item.set(not self.item.get())
+		C_Timer.After(0.1, Quick.Refresh)
+	end)
+	qrows[i] = r
+	return r
+end
+
+local qtitles = {}
+local function qtitle(i)
+	if qtitles[i] then return qtitles[i] end
+	local fs = qmenu:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(fs, 11, "", true)
+	local a = Theme.colors.accent
+	fs:SetTextColor(a[1], a[2], a[3])
+	qtitles[i] = fs
+	return fs
+end
+
+function Quick.Refresh()
+	if not (qmenu and qmenu:IsShown()) then return end
+	local a = Theme.colors.accent
+	local y, n, tn = 32, 0, 0
+	local function section(label, items)
+		if #items == 0 then return end
+		tn = tn + 1
+		local t = qtitle(tn)
+		t:ClearAllPoints()
+		t:SetPoint("TOPLEFT", 10, -y)
+		t:SetText(label)
+		t:Show()
+		y = y + 18
+		for _, item in ipairs(items) do
+			n = n + 1
+			local r = qrow(n)
+			r.item = item
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", 4, -y)
+			r:SetPoint("TOPRIGHT", -4, -y)
+			local on = item.get() and true or false
+			if on then r.box:SetColorTexture(a[1], a[2], a[3], 1) else r.box:SetColorTexture(0, 0, 0, 0.5) end
+			r.icon:SetShown(item.icon ~= nil)
+			if item.icon then r.icon:SetTexture(item.icon) end
+			r.text:ClearAllPoints()
+			r.text:SetPoint("LEFT", item.icon and r.icon or r.box, "RIGHT", 8, 0)
+			r.text:SetPoint("RIGHT", -6, 0)
+			r.text:SetText(item.label)
+			local c = on and Theme.colors.text or Theme.colors.muted
+			r.text:SetTextColor(c[1], c[2], c[3])
+			r:Show()
+			y = y + 22
+		end
+		y = y + 6
+	end
+	section("TRACCIAMENTO", trackingItems())
+	section("ALL FOR ONE", interfaceItems())
+	for i = n + 1, #qrows do qrows[i]:Hide() end
+	for i = tn + 1, #qtitles do qtitles[i]:Hide() end
+	qmenu:SetHeight(y + 4)
+end
+
+local function buildQuick()
+	qmenu = CreateFrame("Frame", "AFOQuickMenu", UIParent)
+	qmenu:SetWidth(290)
+	qmenu:SetFrameStrata("DIALOG")
+	qmenu:SetClampedToScreen(true)
+	qmenu:EnableMouse(true)
+	Theme.Window(qmenu, 26)
+	tinsert(UISpecialFrames, "AFOQuickMenu")
+	local title = qmenu:CreateFontString(nil, "OVERLAY")
+	Theme.TitleFont(title, 14)
+	title:SetPoint("TOPLEFT", 10, -7)
+	title:SetText("Menu rapido")
+	qmenu:Hide()
+end
+
+function Quick.Toggle(anchor)
+	if not qmenu then buildQuick() end
+	if qmenu:IsShown() then qmenu:Hide() return end
+	qmenu:ClearAllPoints()
+	if anchor then
+		local x, y = anchor:GetCenter()
+		local W, H = UIParent:GetWidth(), UIParent:GetHeight()
+		local p = (y and y < H / 2 and "BOTTOM" or "TOP") .. (x and x > W / 2 and "RIGHT" or "LEFT")
+		local rp = (y and y < H / 2 and "TOP" or "BOTTOM") .. (x and x > W / 2 and "RIGHT" or "LEFT")
+		qmenu:SetPoint(p, anchor, rp, 0, (y and y < H / 2) and 6 or -6)
+	else
+		qmenu:SetPoint("CENTER")
+	end
+	qmenu:Show()
+	Quick.Refresh()
+end
+
+ns.On("MINIMAP_UPDATE_TRACKING", function() pcall(Quick.Refresh) end)
+ns.OnLogin(function()
+	if Minimap then
+		Minimap:HookScript("OnMouseUp", function(self, button)
+			if button == "RightButton" then Quick.Toggle(self) end
+		end)
+	end
+end)
+ns.Command("rapido", "menu rapido: tracciamento e interruttori principali", function() Quick.Toggle() end)

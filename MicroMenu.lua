@@ -318,6 +318,9 @@ local function build()
 	end
 	-- Borse: non sono protette, basta aprirle.
 	-- Pulsanti degli altri add-on (tolti dalla minimappa).
+	createItem("Quick", "map", "Menu rapido (tracciamento, opzioni)", nil, function()
+		if ns.Quick then ns.Quick.Toggle(AFOMicroMenu) end
+	end, "quick")
 	createItem("Addons", "addons", "Add-on", nil, function(self)
 		if ns.Integrations then ns.Integrations.ToggleFlyout(self) end
 	end)

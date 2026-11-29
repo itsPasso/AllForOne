@@ -758,11 +758,23 @@ do
 		local a = Theme.colors.accent
 		if not m.afoBg then
 			local bg = CreateFrame("Frame", nil, m)
-			bg:SetPoint("TOPLEFT", m, "TOPLEFT", -8, 6)
-			bg:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 4, -6)
+			-- Stessa larghezza della lista Missioni (se c'è), altezza della sezione.
+			local tr = AFOTrackerFrame
+			if tr then
+				bg:SetPoint("LEFT", tr, "LEFT", 0, 0)
+				bg:SetPoint("RIGHT", tr, "RIGHT", 0, 0)
+				bg:SetPoint("TOP", m, "TOP", 0, 6)
+				bg:SetPoint("BOTTOM", m, "BOTTOM", 0, -6)
+			else
+				bg:SetPoint("TOPLEFT", m, "TOPLEFT", -8, 6)
+				bg:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 4, -6)
+			end
 			bg:SetFrameLevel(math.max(m:GetFrameLevel() - 1, 0))
 			Theme.Panel(bg)
 			m.afoBg = bg
+			-- Si oscura come la lista Missioni quando non ci passi sopra.
+			ns.dimExtra = ns.dimExtra or {}
+			ns.dimExtra[#ns.dimExtra + 1] = { frame = m, hit = bg }
 		end
 		local h = m.Header
 		if h and not h.afoSkinned then
