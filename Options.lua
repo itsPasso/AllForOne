@@ -251,3 +251,524 @@ ns.Command("talentidiag", "controlla come il gioco gestisce i talenti", function
 	ns.Print("esportazione stringa: " .. tostring(fn ~= nil))
 	ns.Print("GetTalentInfo (vecchio sistema): " .. tostring(GetTalentInfo ~= nil) .. ", GetNumTalentTabs: " .. tostring(GetNumTalentTabs ~= nil))
 end)
+
+--------------------------------------------------------------------------------
+-- Pianificatore dei talenti
+--   Un pannello accanto alla finestra dei talenti (N):
+--   * modifiche in prova: quante sono e "Annulla" (la conferma resta il
+--     pulsante Apply di Blizzard);
+--   * configurazioni salvate per personaggio: carica (in prova), usa come
+--     piano, esporta, elimina;
+--   * piano fino al 60: "prossimo talento" e "Segui il piano" che spende i
+--     punti liberi nell'ordine dell'albero;
+--   * build consigliata di Blizzard (starter build);
+--   * importa/esporta nel formato stringa dei talenti di Blizzard.
+--   /afo talenti apre il pannello anche senza la finestra dei talenti.
+--------------------------------------------------------------------------------
+
+local Talents = {}
+ns.Talents = Talents
+
+local function store()
+	ns.char.talents = ns.char.talents or { builds = {} }
+	ns.char.talents.builds = ns.char.talents.builds or {}
+	return ns.char.talents
+end
+
+local function config()
+	local id = C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+	if not id then return end
+	local ok, info = pcall(C_Traits.GetConfigInfo, id)
+	local tree = ok and info and info.treeIDs and info.treeIDs[1]
+	return id, tree
+end
+
+local function nodeName(cfg, entryID)
+	if not entryID then return "?" end
+	local ok, name = pcall(function()
+		local e = C_Traits.GetEntryInfo(cfg, entryID)
+		local d = C_Traits.GetDefinitionInfo(e.definitionID)
+		return d.overrideName or (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(d.spellID)) or (GetSpellInfo and GetSpellInfo(d.spellID))
+	end)
+	return ok and name or "?"
+end
+
+-- Nodi dell'albero in ordine di riga (dall'alto) e colonna.
+local function orderedNodes(cfg, tree)
+	local list = {}
+	local ok, nodes = pcall(C_Traits.GetTreeNodes, tree)
+	if not ok or not nodes then return list end
+	for _, id in ipairs(nodes) do
+		local okI, info = pcall(C_Traits.GetNodeInfo, cfg, id)
+		if okI and info and info.ID and info.ID ~= 0 then list[#list + 1] = info end
+	end
+	table.sort(list, function(a, b)
+		if (a.posY or 0) ~= (b.posY or 0) then return (a.posY or 0) < (b.posY or 0) end
+		return (a.posX or 0) < (b.posX or 0)
+	end)
+	return list
+end
+
+-- Fotografia: { [nodeID] = { e = entryID, r = ranghi } }
+local function snapshot()
+	local cfg, tree = config()
+	if not tree then return end
+	local build = {}
+	for _, info in ipairs(orderedNodes(cfg, tree)) do
+		local r = info.ranksPurchased or 0
+		if r > 0 then
+			build[info.ID] = { e = info.activeEntry and info.activeEntry.entryID or (info.entryIDs and info.entryIDs[1]), r = r }
+		end
+	end
+	return build
+end
+
+-- Spende i punti verso la build (senza azzerare). Ritorna i ranghi presi.
+local function spendToward(build, limit)
+	local cfg, tree = config()
+	if not tree then return 0 end
+	local taken = 0
+	for _ = 1, 30 do -- più passate: i talenti in basso si sbloccano dopo
+		local progress = false
+		for _, info in ipairs(orderedNodes(cfg, tree)) do
+			local want = build[info.ID]
+			if want and (info.ranksPurchased or 0) < want.r then
+				local ok
+				if info.type == (Enum.TraitNodeType and Enum.TraitNodeType.Selection) and want.e then
+					ok = pcall(C_Traits.SetSelection, cfg, info.ID, want.e)
+				else
+					local okP, res = pcall(C_Traits.PurchaseRank, cfg, info.ID)
+					ok = okP and res
+				end
+				if ok then
+					taken = taken + 1
+					progress = true
+					if limit and taken >= limit then return taken end
+				end
+			end
+		end
+		if not progress then break end
+	end
+	return taken
+end
+
+function Talents.Load(name)
+	local b = store().builds[name]
+	if not b then return false end
+	local cfg, tree = config()
+	if not tree then return false end
+	pcall(C_Traits.ResetTree, cfg, tree)
+	spendToward(b.nodes)
+	return true
+end
+
+local function nextInPlan()
+	local plan = store().plan and store().builds[store().plan]
+	if not plan then return end
+	local cfg, tree = config()
+	if not tree then return end
+	for _, info in ipairs(orderedNodes(cfg, tree)) do
+		local want = plan.nodes[info.ID]
+		if want and (info.ranksPurchased or 0) < want.r then
+			return nodeName(cfg, want.e), (info.ranksPurchased or 0) + 1, want.r
+		end
+	end
+	return false
+end
+
+--------------------------------------------------------------------------------
+-- Stringa dei talenti (formato di Blizzard, versione 2)
+--------------------------------------------------------------------------------
+
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64I = {}
+for i = 1, #B64 do B64I[B64:sub(i, i)] = i - 1 end
+
+local function reader(s)
+	local vals, pos = {}, 0
+	for i = 1, #s do
+		local v = B64I[s:sub(i, i)]
+		if v == nil then return nil end
+		vals[#vals + 1] = v
+	end
+	return function(bits)
+		local out = 0
+		for i = 0, bits - 1 do
+			local ch = vals[math.floor(pos / 6) + 1]
+			if ch == nil then error("fine stringa") end
+			local bit = math.floor(ch / 2 ^ (pos % 6)) % 2
+			out = out + bit * 2 ^ i
+			pos = pos + 1
+		end
+		return out
+	end
+end
+
+local function writer()
+	local bitsList = {}
+	local w = {}
+	function w.put(value, bits)
+		for i = 0, bits - 1 do bitsList[#bitsList + 1] = math.floor(value / 2 ^ i) % 2 end
+	end
+	function w.done()
+		local out = {}
+		for i = 1, #bitsList, 6 do
+			local v = 0
+			for j = 0, 5 do v = v + (bitsList[i + j] or 0) * 2 ^ j end
+			out[#out + 1] = B64:sub(v + 1, v + 1)
+		end
+		return table.concat(out)
+	end
+	return w
+end
+
+local function specID()
+	local ok, id = pcall(function()
+		if PlayerUtil and PlayerUtil.GetCurrentSpecID then return PlayerUtil.GetCurrentSpecID() end
+		return GetSpecializationInfo(GetSpecialization())
+	end)
+	return ok and id or 0
+end
+
+function Talents.Export(build)
+	local cfg, tree = config()
+	if not tree then return end
+	local w = writer()
+	w.put(2, 8)
+	w.put(specID(), 16)
+	local okH, hash = pcall(C_Traits.GetTreeHash, tree)
+	for i = 1, 16 do w.put(okH and hash and hash[i] or 0, 8) end
+	local ok, nodes = pcall(C_Traits.GetTreeNodes, tree)
+	for _, id in ipairs(ok and nodes or {}) do
+		local want = build[id]
+		local okI, info = pcall(C_Traits.GetNodeInfo, cfg, id)
+		if want and want.r > 0 then
+			w.put(1, 1) -- scelto
+			w.put(1, 1) -- comprato
+			local maxR = okI and info and info.maxRanks or want.r
+			if want.r < maxR then w.put(1, 1) w.put(want.r, 6) else w.put(0, 1) end
+			local entries = okI and info and info.entryIDs or {}
+			if #entries > 1 then
+				w.put(1, 1)
+				local idx = 0
+				for i, e in ipairs(entries) do if e == want.e then idx = i - 1 end end
+				w.put(idx, 2)
+			else
+				w.put(0, 1)
+			end
+		else
+			w.put(0, 1)
+		end
+	end
+	return w.done()
+end
+
+function Talents.Import(text)
+	text = (text or ""):gsub("%s", "")
+	local read = reader(text)
+	if not read then return nil, "caratteri non validi" end
+	local cfg, tree = config()
+	if not tree then return nil, "talenti non disponibili" end
+	local ok, result = pcall(function()
+		local version = read(8)
+		read(16) -- spec
+		for _ = 1, 16 do read(8) end -- hash dell'albero
+		local build = {}
+		local nodes = C_Traits.GetTreeNodes(tree)
+		for _, id in ipairs(nodes) do
+			if read(1) == 1 then
+				local purchased = true
+				if version >= 2 then purchased = read(1) == 1 end
+				if purchased then
+					local info = C_Traits.GetNodeInfo(cfg, id)
+					local ranks = info.maxRanks or 1
+					if read(1) == 1 then ranks = read(6) end
+					local entry = info.entryIDs and info.entryIDs[1]
+					if read(1) == 1 then entry = info.entryIDs[read(2) + 1] or entry end
+					build[id] = { e = entry, r = ranks }
+				end
+			end
+		end
+		return build
+	end)
+	if not ok then return nil, "stringa non valida per questa classe" end
+	return result
+end
+
+--------------------------------------------------------------------------------
+-- Pannello
+--------------------------------------------------------------------------------
+
+local panel, rows = nil, {}
+
+local function smallButton(parent, text, w, onClick, tip)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(w, 20)
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	local c = Theme.colors.button
+	bg:SetColorTexture(c[1], c[2], c[3], 0.95)
+	Theme.Border(b, 0, 0, 0, 0.8, "BORDER")
+	local t = b:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(t, 11, "", true)
+	t:SetPoint("CENTER")
+	t:SetText(text)
+	b.text = t
+	local a = Theme.colors.accent
+	b:SetScript("OnEnter", function(self)
+		bg:SetColorTexture(a[1] * 0.55, a[2] * 0.55, a[3] * 0.55, 1)
+		if tip then GameTooltip:SetOwner(self, "ANCHOR_TOP") GameTooltip:AddLine(tip, 1, 1, 1, true) GameTooltip:Show() end
+	end)
+	b:SetScript("OnLeave", function() bg:SetColorTexture(c[1], c[2], c[3], 0.95) GameTooltip:Hide() end)
+	b:SetScript("OnClick", onClick)
+	return b
+end
+
+local textBox
+local function showText(title, text, onOk)
+	if not textBox then
+		textBox = CreateFrame("Frame", "AFOTalentText", UIParent)
+		textBox:SetSize(440, 170)
+		textBox:SetPoint("CENTER")
+		textBox:SetFrameStrata("DIALOG")
+		textBox:EnableMouse(true)
+		Theme.Window(textBox, 26)
+		tinsert(UISpecialFrames, "AFOTalentText")
+		textBox.title = textBox:CreateFontString(nil, "OVERLAY")
+		Theme.TitleFont(textBox.title, 14)
+		textBox.title:SetPoint("TOPLEFT", 10, -7)
+		local eb = CreateFrame("EditBox", nil, textBox)
+		eb:SetPoint("TOPLEFT", 12, -40)
+		eb:SetPoint("BOTTOMRIGHT", -12, 44)
+		eb:SetMultiLine(true)
+		eb:SetAutoFocus(false)
+		eb:SetFontObject(ChatFontNormal)
+		eb:SetScript("OnEscapePressed", function() textBox:Hide() end)
+		local ebg = eb:CreateTexture(nil, "BACKGROUND")
+		ebg:SetPoint("TOPLEFT", -4, 4) ebg:SetPoint("BOTTOMRIGHT", 4, -4)
+		ebg:SetColorTexture(0, 0, 0, 0.45)
+		textBox.edit = eb
+		textBox.ok = smallButton(textBox, "Importa", 100, nil)
+		textBox.ok:SetPoint("BOTTOMRIGHT", -12, 12)
+		local close = smallButton(textBox, "Chiudi", 80, function() textBox:Hide() end)
+		close:SetPoint("RIGHT", textBox.ok, "LEFT", -6, 0)
+	end
+	textBox.title:SetText(title)
+	textBox.edit:SetText(text or "")
+	textBox.ok:SetShown(onOk ~= nil)
+	textBox.ok:SetScript("OnClick", function() if onOk then onOk(textBox.edit:GetText()) end end)
+	textBox:Show()
+	textBox.edit:SetFocus()
+	if not onOk then textBox.edit:HighlightText() end
+end
+
+local function askName(onName)
+	showText("Nome della configurazione", "", function(t)
+		t = (t or ""):gsub("^%s+", ""):gsub("%s+$", ""):sub(1, 30)
+		if t ~= "" then textBox:Hide() onName(t) end
+	end)
+	textBox.ok.text:SetText("Salva")
+end
+
+local function row(i)
+	if rows[i] then return rows[i] end
+	local r = CreateFrame("Frame", nil, panel)
+	r:SetHeight(22)
+	r.name = r:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(r.name, 12, "", true)
+	r.name:SetPoint("LEFT", 2, 0)
+	r.name:SetPoint("RIGHT", r, "RIGHT", -168, 0)
+	r.name:SetJustifyH("LEFT")
+	r.name:SetWordWrap(false)
+	r.load = smallButton(r, "Carica", 52, function() Talents.Load(r.key) Talents.Refresh() end,
+		"Mette questa configurazione in prova. Per confermarla premi Apply nella finestra dei talenti.")
+	r.load:SetPoint("RIGHT", -112, 0)
+	r.plan = smallButton(r, "Piano", 46, function()
+		store().plan = (store().plan == r.key) and nil or r.key
+		Talents.Refresh()
+	end, "Usa come piano fino al 60: ti dico sempre il prossimo talento.")
+	r.plan:SetPoint("LEFT", r.load, "RIGHT", 4, 0)
+	r.exp = smallButton(r, "Testo", 40, function()
+		showText("Esporta \"" .. r.key .. "\"", Talents.Export(store().builds[r.key].nodes) or "")
+	end, "Testo da condividere (formato dei calcolatori di talenti).")
+	r.exp:SetPoint("LEFT", r.plan, "RIGHT", 4, 0)
+	r.del = smallButton(r, "x", 18, function()
+		store().builds[r.key] = nil
+		if store().plan == r.key then store().plan = nil end
+		Talents.Refresh()
+	end, "Elimina")
+	r.del:SetPoint("LEFT", r.exp, "RIGHT", 4, 0)
+	rows[i] = r
+	return r
+end
+
+local function build()
+	panel = CreateFrame("Frame", "AFOTalentPlanner", UIParent)
+	panel:SetSize(330, 200)
+	panel:SetFrameStrata("HIGH")
+	panel:SetClampedToScreen(true)
+	panel:EnableMouse(true)
+	Theme.Window(panel, 26)
+	local title = panel:CreateFontString(nil, "OVERLAY")
+	Theme.TitleFont(title, 14)
+	title:SetPoint("TOPLEFT", 10, -7)
+	title:SetText("Pianificatore")
+
+	panel.staged = panel:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(panel.staged, 12, "")
+	panel.staged:SetPoint("TOPLEFT", 10, -36)
+	panel.staged:SetPoint("RIGHT", -110, 0)
+	panel.staged:SetJustifyH("LEFT")
+	panel.undo = smallButton(panel, "Annulla prova", 96, function()
+		local cfg = config()
+		if cfg then pcall(C_Traits.RollbackConfig, cfg) end
+		C_Timer.After(0.1, Talents.Refresh)
+	end, "Toglie le modifiche non ancora confermate con Apply.")
+	panel.undo:SetPoint("TOPRIGHT", -10, -32)
+
+	panel.plan = panel:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(panel.plan, 12, "")
+	panel.plan:SetPoint("TOPLEFT", 10, -62)
+	panel.plan:SetPoint("RIGHT", -110, 0)
+	panel.plan:SetJustifyH("LEFT")
+	panel.plan:SetWordWrap(true)
+	panel.follow = smallButton(panel, "Segui il piano", 96, function()
+		local p = store().plan and store().builds[store().plan]
+		if p then spendToward(p.nodes) end
+		C_Timer.After(0.1, Talents.Refresh)
+	end, "Spende i punti liberi seguendo il piano (poi conferma con Apply).")
+	panel.follow:SetPoint("TOPRIGHT", -10, -58)
+
+	local a = Theme.colors.accent
+	local sep = panel:CreateTexture(nil, "BORDER")
+	sep:SetColorTexture(a[1], a[2], a[3], 0.4)
+	sep:SetPoint("TOPLEFT", 8, -88) sep:SetPoint("TOPRIGHT", -8, -88) sep:SetHeight(1)
+
+	panel.save = smallButton(panel, "Salva attuale", 96, function()
+		askName(function(name)
+			local nodes = snapshot()
+			if nodes then store().builds[name] = { nodes = nodes } Talents.Refresh() end
+		end)
+	end, "Salva i talenti di adesso (comprese le modifiche in prova).")
+	panel.save:SetPoint("BOTTOMLEFT", 10, 10)
+	panel.import = smallButton(panel, "Importa", 70, function()
+		showText("Importa una build", "", function(text)
+			local nodes, err = Talents.Import(text)
+			if not nodes then ns.Print("non riesco a importarla: " .. err .. ".") return end
+			textBox:Hide()
+			askName(function(name) store().builds[name] = { nodes = nodes } Talents.Refresh() end)
+		end)
+	end, "Incolla il testo di una build (dal calcolatore di talenti o da un amico).")
+	panel.import:SetPoint("LEFT", panel.save, "RIGHT", 6, 0)
+	panel.starter = smallButton(panel, "Consigliata", 84, function()
+		if C_ClassTalents.SetStarterBuildActive then
+			local on = C_ClassTalents.GetStarterBuildActive and C_ClassTalents.GetStarterBuildActive()
+			pcall(C_ClassTalents.SetStarterBuildActive, not on)
+		end
+		C_Timer.After(0.2, Talents.Refresh)
+	end, "Build consigliata di Blizzard: i punti si spendono da soli seguendola.")
+	panel.starter:SetPoint("LEFT", panel.import, "RIGHT", 6, 0)
+	panel:Hide()
+end
+
+function Talents.Refresh()
+	if not (panel and panel:IsShown()) then return end
+	local cfg = config()
+	local staged = cfg and C_Traits.ConfigHasStagedChanges and C_Traits.ConfigHasStagedChanges(cfg)
+	local m = Theme.colors.muted
+	if staged then
+		panel.staged:SetText("|cffffd24dModifiche in prova:|r premi Apply per confermarle.")
+	else
+		panel.staged:SetText(Theme.Hex(Theme.colors.muted) .. "Nessuna modifica in prova.|r")
+	end
+	panel.undo:SetShown(staged and true or false)
+
+	local planName = store().plan
+	if planName and store().builds[planName] then
+		local name, rank, maxR = nextInPlan()
+		if name then
+			panel.plan:SetText("Piano |cffb07cff" .. planName .. "|r: prossimo |cffffffff" .. name .. "|r (" .. rank .. "/" .. maxR .. ")")
+		else
+			panel.plan:SetText("Piano |cffb07cff" .. planName .. "|r: completato.")
+		end
+		panel.follow:Show()
+	else
+		panel.plan:SetText(Theme.Hex(m) .. "Nessun piano: premi \"Piano\" su una configurazione.|r")
+		panel.follow:Hide()
+	end
+
+	local hasStarter = C_ClassTalents.GetHasStarterBuild and C_ClassTalents.GetHasStarterBuild()
+	panel.starter:SetShown(hasStarter and true or false)
+	local starterOn = C_ClassTalents.GetStarterBuildActive and C_ClassTalents.GetStarterBuildActive()
+	panel.starter.text:SetText(starterOn and "Consigliata: on" or "Consigliata")
+
+	local names = {}
+	for n in pairs(store().builds) do names[#names + 1] = n end
+	table.sort(names)
+	local y = 96
+	for i, n in ipairs(names) do
+		local r = row(i)
+		r.key = n
+		r.name:SetText((n == planName and "|cffb07cff> |r" or "") .. n)
+		r:ClearAllPoints()
+		r:SetPoint("TOPLEFT", 10, -y)
+		r:SetPoint("TOPRIGHT", -10, -y)
+		r:Show()
+		y = y + 24
+	end
+	for i = #names + 1, #rows do rows[i]:Hide() end
+	if #names == 0 then y = y + 4 end
+	panel:SetHeight(y + 40)
+end
+
+-- Accanto alla finestra dei talenti: la cerchiamo per nome (cambia tra
+-- versioni del gioco), poi la seguiamo.
+local CANDIDATES = { "PlayerSpellsFrame", "ClassTalentFrame", "TalentFrame", "PlayerTalentFrame" }
+local host
+
+local function findHost()
+	for _, n in ipairs(CANDIDATES) do
+		local f = _G[n]
+		if f and f.IsShown and f:IsShown() then return f end
+	end
+end
+
+local manual = false
+C_Timer.NewTicker(0.4, function()
+	if manual then return end
+	local f = (host and host:IsShown() and host) or findHost()
+	if f then
+		host = f
+		if not panel then build() end
+		if not panel:IsShown() then
+			panel:ClearAllPoints()
+			panel:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, 0)
+			panel:Show()
+			Talents.Refresh()
+		end
+	elseif panel and panel:IsShown() then
+		panel:Hide()
+	end
+end)
+
+for _, e in ipairs({ "TRAIT_CONFIG_UPDATED", "TRAIT_NODE_CHANGED", "TRAIT_TREE_CHANGED", "PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED" }) do
+	ns.On(e, function() C_Timer.After(0.1, function() pcall(Talents.Refresh) end) end)
+end
+
+-- Avviso quando sali di livello e il piano ha un talento pronto.
+ns.On("PLAYER_LEVEL_UP", function()
+	C_Timer.After(1, function()
+		local name = nextInPlan()
+		if name then ns.Print("nuovo punto talento: secondo il tuo piano prendi |cffffffff" .. name .. "|r (/afo talenti).") end
+	end)
+end)
+
+ns.Command("talenti", "pianificatore dei talenti (configurazioni, piano, build consigliata)", function()
+	if not panel then build() end
+	if panel:IsShown() then panel:Hide() manual = false return end
+	manual = true
+	panel:ClearAllPoints()
+	panel:SetPoint("CENTER")
+	panel:Show()
+	Talents.Refresh()
+end)
