@@ -223,3 +223,31 @@ ns.Command("prestazioni", "memoria e CPU degli add-on", function()
 		print(string.format("  %s: %.1f MB%s", e.name, e.mem / 1024, cpu))
 	end
 end)
+
+-- Diagnostica per il pianificatore dei talenti.
+ns.Command("talentidiag", "controlla come il gioco gestisce i talenti", function()
+	local function keys(t)
+		if type(t) ~= "table" then return "assente" end
+		local k = {}
+		for name in pairs(t) do k[#k + 1] = tostring(name) end
+		table.sort(k)
+		return table.concat(k, ", ")
+	end
+	ns.Print("C_ClassTalents: " .. keys(C_ClassTalents))
+	local cfg = C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+	ns.Print("configurazione attiva: " .. tostring(cfg))
+	if cfg and C_Traits and C_Traits.GetConfigInfo then
+		local ok, info = pcall(C_Traits.GetConfigInfo, cfg)
+		if ok and info then
+			ns.Print("tipo " .. tostring(info.type) .. ", alberi: " .. table.concat(info.treeIDs or {}, ", "))
+			local tree = info.treeIDs and info.treeIDs[1]
+			if tree then
+				local okN, nodes = pcall(C_Traits.GetTreeNodes, tree)
+				ns.Print("nodi nell'albero " .. tree .. ": " .. tostring(okN and nodes and #nodes))
+			end
+		end
+	end
+	local fn = (C_Traits and C_Traits.GenerateImportString) or (C_ClassTalents and C_ClassTalents.GetLoadoutExportString)
+	ns.Print("esportazione stringa: " .. tostring(fn ~= nil))
+	ns.Print("GetTalentInfo (vecchio sistema): " .. tostring(GetTalentInfo ~= nil) .. ", GetNumTalentTabs: " .. tostring(GetNumTalentTabs ~= nil))
+end)
