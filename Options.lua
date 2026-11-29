@@ -876,6 +876,42 @@ local function interfaceItems()
 	}
 end
 
+-- Nodi di raccolta di GatherLite (se c'è): mappe e tipi.
+local function gatherItems()
+	local GL = _G.GatherLite
+	if not (GL and GL.db and GL.db.profile and GL.GetNodeTracking and GL.SetNodeTracking) then return {} end
+	local function mapToggle(which, label)
+		return {
+			label = label,
+			get = function() local t = GL.db.profile[which] return t and t.enabled ~= false end,
+			set = function(v)
+				GL.db.profile[which] = GL.db.profile[which] or {}
+				GL.db.profile[which].enabled = v
+				if GL.Trigger then pcall(GL.Trigger, GL, "settings:update") end
+			end,
+		}
+	end
+	local function kind(k, label, icon)
+		return {
+			label = label, icon = icon,
+			get = function() return GL:GetNodeTracking("minimap", k) or GL:GetNodeTracking("worldmap", k) end,
+			set = function(v)
+				pcall(GL.SetNodeTracking, GL, "minimap", k, v)
+				pcall(GL.SetNodeTracking, GL, "worldmap", k, v)
+				if GL.Trigger then pcall(GL.Trigger, GL, "settings:update") end
+			end,
+		}
+	end
+	return {
+		mapToggle("minimap", "Nodi sulla minimappa"),
+		mapToggle("worldmap", "Nodi sulla mappa grande (M)"),
+		kind("mining", "Minerali", 136025),
+		kind("herbalism", "Erbe", 133939),
+		kind("containers", "Forzieri", 132594),
+		kind("fishing", "Pesca", 136245),
+	}
+end
+
 local function qrow(i)
 	if qrows[i] then return qrows[i] end
 	local r = CreateFrame("Button", nil, qmenu)
@@ -922,13 +958,16 @@ end
 function Quick.Refresh()
 	if not (qmenu and qmenu:IsShown()) then return end
 	local a = Theme.colors.accent
-	local y, n, tn = 32, 0, 0
+	local COL = 290
+	local colY = { 32, 32 }
+	local y, x, n, tn = 32, 0, 0, 0
+	local function column(c) colY[(x == 0) and 1 or 2] = y x = (c - 1) * COL y = colY[c] end
 	local function section(label, items)
 		if #items == 0 then return end
 		tn = tn + 1
 		local t = qtitle(tn)
 		t:ClearAllPoints()
-		t:SetPoint("TOPLEFT", 10, -y)
+		t:SetPoint("TOPLEFT", x + 10, -y)
 		t:SetText(label)
 		t:Show()
 		y = y + 18
@@ -937,8 +976,8 @@ function Quick.Refresh()
 			local r = qrow(n)
 			r.item = item
 			r:ClearAllPoints()
-			r:SetPoint("TOPLEFT", 4, -y)
-			r:SetPoint("TOPRIGHT", -4, -y)
+			r:SetPoint("TOPLEFT", x + 4, -y)
+			r:SetWidth(COL - 8)
 			local on = item.get() and true or false
 			if on then r.box:SetColorTexture(a[1], a[2], a[3], 1) else r.box:SetColorTexture(0, 0, 0, 0.5) end
 			r.icon:SetShown(item.icon ~= nil)
@@ -954,8 +993,16 @@ function Quick.Refresh()
 		end
 		y = y + 6
 	end
-	section("TRACCIAMENTO", trackingItems())
+	local tracking = trackingItems()
+	section("TRACCIAMENTO", tracking)
+	-- Seconda colonna se il tracciamento è lungo.
+	if #tracking > 8 then column(2) end
+	section("NODI DI RACCOLTA", gatherItems())
 	section("ALL FOR ONE", interfaceItems())
+	local two = x > 0
+	if two then colY[2] = y end
+	y = math.max(colY[1], colY[2], y)
+	qmenu:SetWidth(two and (COL * 2) or COL)
 	for i = n + 1, #qrows do qrows[i]:Hide() end
 	for i = tn + 1, #qtitles do qtitles[i]:Hide() end
 	qmenu:SetHeight(y + 4)
@@ -963,7 +1010,7 @@ end
 
 local function buildQuick()
 	qmenu = CreateFrame("Frame", "AFOQuickMenu", UIParent)
-	qmenu:SetWidth(290)
+	qmenu:SetWidth(580)
 	qmenu:SetFrameStrata("DIALOG")
 	qmenu:SetClampedToScreen(true)
 	qmenu:EnableMouse(true)
