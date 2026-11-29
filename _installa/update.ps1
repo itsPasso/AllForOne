@@ -9,6 +9,7 @@
 # pianificata "All For One - aggiorna add-on"). Si puÃ² lanciare anche a mano.
 # Le novitÃ  valgono dal prossimo avvio del gioco.
 
+param([switch]$Rilanciato)
 $ErrorActionPreference = 'Stop'
 $root    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $addons  = Join-Path (Split-Path -Parent $root) 'Interface\AddOns'
@@ -166,5 +167,23 @@ foreach ($repo in $repos) {
 }
 
 $known | ConvertTo-Json | Set-Content $state -Encoding UTF8
+
+# --- Aggiornatore che si aggiorna da solo --------------------------------------
+# La lista degli add-on viaggia dentro All For One (_installa\update.ps1).
+# Se la versione appena scaricata è diversa da questa, la copiamo al nostro
+# posto e la lanciamo subito: così gli add-on aggiunti in una nuova versione
+# di All For One si scaricano senza rifare il setup.
+$self = $MyInvocation.MyCommand.Path
+$fresh = Join-Path $addons 'AllForOne\_installa\update.ps1'
+if (-not $Rilanciato -and (Test-Path $fresh) -and (Test-Path $self)) {
+    $a = (Get-FileHash $fresh -Algorithm SHA256).Hash
+    $b = (Get-FileHash $self -Algorithm SHA256).Hash
+    if ($a -ne $b) {
+        Copy-Item $fresh $self -Force
+        Write-Log 'aggiornatore aggiornato dalla nuova versione di All For One: lo rilancio'
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $self -Rilanciato
+    }
+}
+
 
 

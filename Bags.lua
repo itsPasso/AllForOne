@@ -1,14 +1,16 @@
 --------------------------------------------------------------------------------
--- All For One: borse unificate
+-- All For One: borse e banca unificate
 --   Tutte le borse in una sola finestra, divisa per categorie:
 --   Equipaggiamento, Consumabili, Materiali, Missioni, Altro, Spazzatura e
 --   Posti liberi. In alto la ricerca (nome dell'oggetto o della categoria),
 --   in basso oro, posti liberi e il pulsante per riordinare.
+--   La banca usa la stessa finestra: si apre dal banchiere accanto alle
+--   borse, e tasto destro su un oggetto lo sposta tra banca e borse.
 --
 --   I pulsanti degli oggetti sono quelli veri di Blizzard (stesso modello),
 --   quindi click, tasto destro per usare, trascinare, vendere al mercante,
 --   collegare in chat con Shift funzionano come sempre.
---   Si apre con il solito tasto (B) e con tutto quello che apre le borse.
+--   Le borse si aprono con il solito tasto (B) e con tutto quello che le apre.
 --------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -20,12 +22,6 @@ ns.Bags = Bags
 local COLUMNS_DEFAULT = 10
 local SLOT, GAP, PAD, HEADER_H = 34, 3, 10, 18
 
-local frame, content, search, moneyText, freeText
-local bagHolders = {}   -- [bag] = frame con ID della borsa (serve al modello di Blizzard)
-local slots = {}        -- ["bag:slot"] = pulsante
-local headers = {}
-local query = ""
-
 local CATEGORIES = {
 	{ key = "equip", label = "Equipaggiamento" },
 	{ key = "consumable", label = "Consumabili" },
@@ -36,14 +32,35 @@ local CATEGORIES = {
 	{ key = "empty", label = "Posti liberi" },
 }
 
-local function bagList()
+local function numSlots(bag)
+	return Safe.Call(C_Container.GetContainerNumSlots, bag) or 0
+end
+
+local function playerBags()
 	local list = {}
-	local last = NUM_BAG_SLOTS or 4
-	for bag = 0, last do list[#list + 1] = bag end
+	for bag = 0, (NUM_BAG_SLOTS or 4) do list[#list + 1] = bag end
 	-- Borsa dei reagenti, se il client ce l'ha.
 	local reagent = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
-	if reagent and (Safe.Call(C_Container.GetContainerNumSlots, reagent) or 0) > 0 then
-		list[#list + 1] = reagent
+	if reagent and numSlots(reagent) > 0 then list[#list + 1] = reagent end
+	return list
+end
+
+-- Contenitori della banca: quella classica (-1 più le borse della banca) e,
+-- se il client li ha, le schede della banca del personaggio.
+local function bankBags()
+	local list, seen = {}, {}
+	local function add(bag)
+		if bag and not seen[bag] and numSlots(bag) > 0 then
+			seen[bag] = true
+			list[#list + 1] = bag
+		end
+	end
+	local BI = Enum and Enum.BagIndex
+	add(BI and BI.Bank or -1)
+	local first = (NUM_BAG_SLOTS or 4) + 1
+	for bag = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do add(bag) end
+	if BI then
+		for i = 1, 8 do add(BI["CharacterBankTab_" .. i]) end
 	end
 	return list
 end
@@ -78,17 +95,34 @@ local function itemName(info)
 	return name
 end
 
+local QUALITY = {}
+local function qualityColor(q)
+	if not q or q < 2 then return nil end
+	if QUALITY[q] then return QUALITY[q] end
+	local r, g, bl
+	if C_Item and C_Item.GetItemQualityColor then
+		r, g, bl = Safe.Call(C_Item.GetItemQualityColor, q)
+	elseif GetItemQualityColor then
+		r, g, bl = Safe.Call(GetItemQualityColor, q)
+	end
+	if r then QUALITY[q] = { r, g, bl } end
+	return QUALITY[q]
+end
+
 --------------------------------------------------------------------------------
--- Pulsanti degli oggetti
+-- Finestra (stampo usato da borse e banca)
 --------------------------------------------------------------------------------
 
-local function holder(bag)
-	local h = bagHolders[bag]
+local Window = {}
+Window.__index = Window
+
+function Window:holder(bag)
+	local h = self.holders[bag]
 	if h then return h end
-	h = CreateFrame("Frame", nil, content)
-	h:SetAllPoints(content)
+	h = CreateFrame("Frame", nil, self.content)
+	h:SetAllPoints(self.content)
 	h:SetID(bag)
-	bagHolders[bag] = h
+	self.holders[bag] = h
 	return h
 end
 
@@ -100,7 +134,7 @@ local function styleButton(b)
 	if normal then normal:SetAlpha(0) end
 	if b.NormalTexture then b.NormalTexture:SetAlpha(0) end
 	local icon = b.icon or b.Icon
-	-- Riquadro arrotondato; l'anello prende il colore della qualità.
+	-- Riquadro squadrato; il bordo prende il colore della qualità.
 	local ring = Theme.IconFrame(b, icon)
 	b.afoEdges = { ring }
 	if b.IconBorder then b.IconBorder:SetAlpha(0) end
@@ -120,12 +154,12 @@ local function styleButton(b)
 	-- Pawn mostra la freccia verde degli upgrade: la lasciamo visibile.
 end
 
-local function getButton(bag, slot)
+function Window:button(bag, slot)
 	local key = bag .. ":" .. slot
-	local b = slots[key]
+	local b = self.slots[key]
 	if b then return b end
-	local parent = holder(bag)
-	local name = "AFOBagItem" .. (bag < 0 and ("m" .. -bag) or bag) .. "_" .. slot
+	local parent = self:holder(bag)
+	local name = self.prefix .. (bag < 0 and ("m" .. -bag) or bag) .. "_" .. slot
 	local ok, created = pcall(CreateFrame, "ItemButton", name, parent, "ContainerFrameItemButtonTemplate")
 	if not ok then
 		created = CreateFrame("Button", name, parent, "ContainerFrameItemButtonTemplate")
@@ -135,26 +169,13 @@ local function getButton(bag, slot)
 	b.bagID = bag
 	if b.SetBagID then pcall(b.SetBagID, b, bag) end
 	styleButton(b)
-	slots[key] = b
+	self.slots[key] = b
 	return b
 end
 
-local QUALITY = {}
-local function qualityColor(q)
-	if not q or q < 2 then return nil end
-	if QUALITY[q] then return QUALITY[q] end
-	local r, g, bl
-	if C_Item and C_Item.GetItemQualityColor then
-		r, g, bl = Safe.Call(C_Item.GetItemQualityColor, q)
-	elseif GetItemQualityColor then
-		r, g, bl = Safe.Call(GetItemQualityColor, q)
-	end
-	if r then QUALITY[q] = { r, g, bl } end
-	return QUALITY[q]
-end
-
-local function updateButton(b, bag, slot, info)
+function Window:updateButton(b, bag, slot, info)
 	local icon = b.icon or b.Icon
+	local n = Theme.iconNeutral
 	if info then
 		if icon then icon:SetTexture(info.iconFileID) icon:Show() end
 		if b.afoCount then
@@ -164,12 +185,12 @@ local function updateButton(b, bag, slot, info)
 		if icon then icon:SetDesaturated(info.isLocked and true or false) end
 		local c = qualityColor(info.quality)
 		for _, e in ipairs(b.afoEdges) do
-			if c then e:SetVertexColor(c[1], c[2], c[3], 1) else e:SetVertexColor(Theme.iconNeutral[1], Theme.iconNeutral[2], Theme.iconNeutral[3], 1) end
+			if c then e:SetVertexColor(c[1], c[2], c[3], 1) else e:SetVertexColor(n[1], n[2], n[3], 1) end
 		end
 	else
 		if icon then icon:SetTexture(nil) icon:Hide() end
 		if b.afoCount then b.afoCount:SetText("") end
-		for _, e in ipairs(b.afoEdges) do e:SetVertexColor(Theme.iconNeutral[1], Theme.iconNeutral[2], Theme.iconNeutral[3], 1) end
+		for _, e in ipairs(b.afoEdges) do e:SetVertexColor(n[1], n[2], n[3], 1) end
 	end
 	-- Cooldown (pietra del ritorno, pozioni...).
 	local cd = b.Cooldown or _G[(b:GetName() or "") .. "Cooldown"]
@@ -184,6 +205,7 @@ local function updateButton(b, bag, slot, info)
 		end
 	end
 	-- Ricerca: chi non corrisponde si spegne.
+	local query = self.query
 	local match = true
 	if query ~= "" then
 		local name = itemName(info)
@@ -194,35 +216,29 @@ local function updateButton(b, bag, slot, info)
 	b:SetAlpha(match and 1 or 0.2)
 end
 
---------------------------------------------------------------------------------
--- Disposizione per categorie
---------------------------------------------------------------------------------
-
-local function header(i)
-	local h = headers[i]
+function Window:header(i)
+	local h = self.headers[i]
 	if h then return h end
-	h = content:CreateFontString(nil, "OVERLAY")
+	h = self.content:CreateFontString(nil, "OVERLAY")
 	h:SetFont(Theme.fontBold, 12, "")
 	h:SetShadowOffset(1, -1)
 	h:SetJustifyH("LEFT")
 	local m = Theme.colors.muted
 	h:SetTextColor(m[1], m[2], m[3])
-	headers[i] = h
+	self.headers[i] = h
 	return h
 end
 
-local pending = false
-
-function Bags.Update()
+function Window:Update()
+	local frame = self.frame
 	if not (frame and frame:IsShown()) then return end
-	local cols = ns.db.bags.columns or COLUMNS_DEFAULT
+	local cols = self.cfg.columns or COLUMNS_DEFAULT
 	local groups = {}
 	for _, c in ipairs(CATEGORIES) do groups[c.key] = {} end
 	local free, total = 0, 0
 
-	for _, bag in ipairs(bagList()) do
-		local n = Safe.Call(C_Container.GetContainerNumSlots, bag) or 0
-		for slot = 1, n do
+	for _, bag in ipairs(self.bagList()) do
+		for slot = 1, numSlots(bag) do
 			total = total + 1
 			local info = Safe.Call(C_Container.GetContainerItemInfo, bag, slot)
 			local cat = categoryOf(info)
@@ -246,29 +262,30 @@ function Bags.Update()
 		end
 	end
 
-	for _, b in pairs(slots) do b:Hide() end
-	for _, h in ipairs(headers) do h:Hide() end
+	for _, b in pairs(self.slots) do b:Hide() end
+	for _, h in ipairs(self.headers) do h:Hide() end
 
+	local content = self.content
 	local y, used = 0, 0
 	local width = cols * SLOT + (cols - 1) * GAP
 	for _, c in ipairs(CATEGORIES) do
 		local list = groups[c.key]
 		if #list > 0 and not (c.key == "empty" and ns.db.bags.hideEmpty) then
 			used = used + 1
-			local h = header(used)
+			local h = self:header(used)
 			h:ClearAllPoints()
 			h:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
 			h:SetText(c.label .. "  " .. Theme.Hex(Theme.colors.muted) .. #list .. "|r")
 			h:Show()
 			y = y + HEADER_H
 			for i, entry in ipairs(list) do
-				local b = getButton(entry.bag, entry.slot)
+				local b = self:button(entry.bag, entry.slot)
 				b.afoCategoryLabel = c.label
 				local col = (i - 1) % cols
 				local row = math.floor((i - 1) / cols)
 				b:ClearAllPoints()
 				b:SetPoint("TOPLEFT", content, "TOPLEFT", col * (SLOT + GAP), -(y + row * (SLOT + GAP)))
-				updateButton(b, entry.bag, entry.slot, entry.info)
+				self:updateButton(b, entry.bag, entry.slot, entry.info)
 				b:Show()
 			end
 			y = y + math.ceil(#list / cols) * (SLOT + GAP) + 6
@@ -277,29 +294,40 @@ function Bags.Update()
 
 	content:SetSize(width, math.max(y, 1))
 	frame:SetSize(width + PAD * 2, y + 26 + 34 + 30)
-	local copper = GetMoney() or 0
-	moneyText:SetText(string.format("|cffffd24d%d|rg  |cffd0d0d0%d|rs  |cffe8a060%d|rc",
-		math.floor(copper / 10000), math.floor((copper % 10000) / 100), copper % 100))
+	if self.showMoney then
+		local copper = GetMoney() or 0
+		self.moneyText:SetText(string.format("|cffffd24d%d|rg  |cffd0d0d0%d|rs  |cffe8a060%d|rc",
+			math.floor(copper / 10000), math.floor((copper % 10000) / 100), copper % 100))
+	else
+		self.moneyText:SetText("")
+	end
 	local pct = total > 0 and free / total * 100 or 0
 	local col = pct > 30 and "|cff7be08f" or pct > 10 and "|cffffcc44" or "|cffff5555"
-	freeText:SetText(string.format("%s%d|r%s liberi su %d|r", col, free, Theme.Hex(Theme.colors.muted), total))
+	self.freeText:SetText(string.format("%s%d|r%s liberi su %d|r", col, free, Theme.Hex(Theme.colors.muted), total))
 end
 
-local function requestUpdate()
-	if pending then return end
-	pending = true
+function Window:RequestUpdate()
+	if self.pending then return end
+	self.pending = true
 	C_Timer.After(0.05, function()
-		pending = false
-		local ok, err = pcall(Bags.Update)
+		self.pending = false
+		local ok, err = pcall(self.Update, self)
 		if not ok then geterrorhandler()(err) end
 	end)
 end
 
---------------------------------------------------------------------------------
--- Finestra
---------------------------------------------------------------------------------
+-- Crea i pulsanti che mancano (solo fuori dal combattimento).
+function Window:EnsureButtons()
+	if InCombatLockdown() then
+		ns.AfterCombat(function() self:EnsureButtons() self:RequestUpdate() end)
+		return
+	end
+	for _, bag in ipairs(self.bagList()) do
+		for slot = 1, numSlots(bag) do self:button(bag, slot) end
+	end
+end
 
-local function iconButton(parent, label, onClick, tip)
+local function textButton(parent, label, onClick, tip)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(70, 20)
 	local bg = b:CreateTexture(nil, "BACKGROUND")
@@ -328,8 +356,17 @@ local function iconButton(parent, label, onClick, tip)
 	return b
 end
 
-local function build()
-	frame = CreateFrame("Frame", "AFOBagFrame", UIParent)
+-- opts: name, title, prefix, bagList, cfg (tabella con point e columns),
+--       fallback (punto di partenza), showMoney, sort (funzione), onShow,
+--       onHide, sounds
+local function NewWindow(opts)
+	local self = setmetatable({
+		holders = {}, slots = {}, headers = {}, query = "",
+		bagList = opts.bagList, cfg = opts.cfg, prefix = opts.prefix, showMoney = opts.showMoney,
+	}, Window)
+
+	local frame = CreateFrame("Frame", opts.name, UIParent)
+	self.frame = frame
 	frame:SetFrameStrata("HIGH")
 	frame:SetToplevel(true)
 	frame:SetClampedToScreen(true)
@@ -337,19 +374,20 @@ local function build()
 	frame:EnableMouse(true)
 	frame:RegisterForDrag("LeftButton")
 	frame:SetScript("OnDragStart", frame.StartMoving)
-	frame:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		ns.db.bags.point = ns.SavePoint(self)
+	frame:SetScript("OnDragStop", function(f)
+		f:StopMovingOrSizing()
+		self.cfg.point = ns.SavePoint(f)
 	end)
-	ns.RestorePoint(frame, ns.db.bags.point, { "BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -8, 72 })
+	ns.RestorePoint(frame, self.cfg.point, opts.fallback)
 	Theme.Window(frame, 26)
-	tinsert(UISpecialFrames, "AFOBagFrame")
+	tinsert(UISpecialFrames, opts.name)
 
 	local title = frame:CreateFontString(nil, "OVERLAY")
 	Theme.TitleFont(title, 14)
 	title:SetPoint("TOPLEFT", PAD, -7)
-	title:SetText("Borse")
+	title:SetText(opts.title)
 
+	local m = Theme.colors.muted
 	local close = CreateFrame("Button", nil, frame)
 	close:SetSize(22, 22)
 	close:SetPoint("TOPRIGHT", -3, -2)
@@ -357,14 +395,14 @@ local function build()
 	x:SetFont(Theme.fontBold, 16, "")
 	x:SetPoint("CENTER")
 	x:SetText("×")
-	local m = Theme.colors.muted
 	x:SetTextColor(m[1], m[2], m[3])
 	close:SetScript("OnEnter", function() x:SetTextColor(1, 0.4, 0.4) end)
 	close:SetScript("OnLeave", function() x:SetTextColor(m[1], m[2], m[3]) end)
 	close:SetScript("OnClick", function() frame:Hide() end)
 
 	-- Ricerca
-	search = CreateFrame("EditBox", "AFOBagSearch", frame)
+	local search = CreateFrame("EditBox", opts.name .. "Search", frame)
+	self.search = search
 	search:SetAutoFocus(false)
 	search:SetHeight(22)
 	search:SetPoint("TOPLEFT", PAD, -32)
@@ -381,64 +419,73 @@ local function build()
 	hint:SetPoint("LEFT", 8, 0)
 	hint:SetTextColor(m[1], m[2], m[3])
 	hint:SetText("Cerca oggetto o categoria...")
-	search:SetScript("OnTextChanged", function(self)
-		query = (self:GetText() or ""):lower()
-		hint:SetShown(query == "")
-		requestUpdate()
+	search:SetScript("OnTextChanged", function(s)
+		self.query = (s:GetText() or ""):lower()
+		hint:SetShown(self.query == "")
+		self:RequestUpdate()
 	end)
-	search:SetScript("OnEscapePressed", function(self)
-		self:SetText("")
-		self:ClearFocus()
+	search:SetScript("OnEscapePressed", function(s)
+		s:SetText("")
+		s:ClearFocus()
 	end)
-	search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	search:SetScript("OnEnterPressed", function(s) s:ClearFocus() end)
 
-	content = CreateFrame("Frame", nil, frame)
-	content:SetPoint("TOPLEFT", PAD, -62)
-	content:SetSize(10, 10)
+	self.content = CreateFrame("Frame", nil, frame)
+	self.content:SetPoint("TOPLEFT", PAD, -62)
+	self.content:SetSize(10, 10)
 
 	-- Barra in basso
-	moneyText = frame:CreateFontString(nil, "OVERLAY")
-	moneyText:SetFont(Theme.fontBold, 12, "")
-	moneyText:SetPoint("BOTTOMLEFT", PAD, 10)
+	self.moneyText = frame:CreateFontString(nil, "OVERLAY")
+	self.moneyText:SetFont(Theme.fontBold, 12, "")
+	self.moneyText:SetPoint("BOTTOMLEFT", PAD, 10)
+	self.freeText = frame:CreateFontString(nil, "OVERLAY")
+	self.freeText:SetFont(Theme.font, 12, "")
+	self.freeText:SetPoint("LEFT", self.moneyText, "RIGHT", self.showMoney and 14 or 0, 0)
 
-	freeText = frame:CreateFontString(nil, "OVERLAY")
-	freeText:SetFont(Theme.font, 12, "")
-	freeText:SetPoint("LEFT", moneyText, "RIGHT", 14, 0)
-
-	local sort = iconButton(frame, "Riordina", function()
-		if C_Container and C_Container.SortBags then pcall(C_Container.SortBags) end
-	end, "Riordina gli oggetti nelle borse")
+	local sort = textButton(frame, "Riordina", function() if opts.sort then pcall(opts.sort) end end, opts.sortTip)
 	sort:SetPoint("BOTTOMRIGHT", -PAD, 8)
-
-	local cols = iconButton(frame, "Colonne", function(_, button)
-		local c = ns.db.bags.columns or COLUMNS_DEFAULT
+	local cols = textButton(frame, "Colonne", function()
+		local c = self.cfg.columns or COLUMNS_DEFAULT
 		c = c + 2
 		if c > 16 then c = 6 end
-		ns.db.bags.columns = c
-		requestUpdate()
+		self.cfg.columns = c
+		self:RequestUpdate()
 	end, "Cambia il numero di colonne (6-16)")
 	cols:SetPoint("RIGHT", sort, "LEFT", -4, 0)
 
 	frame:SetScript("OnShow", function()
-		requestUpdate()
-		if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.IG_BACKPACK_OPEN) end
+		self:RequestUpdate()
+		if opts.openSound and PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT[opts.openSound]) end
+		if opts.onShow then opts.onShow() end
 	end)
 	frame:SetScript("OnHide", function()
 		search:ClearFocus()
-		if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.IG_BACKPACK_CLOSE) end
+		if opts.closeSound and PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT[opts.closeSound]) end
+		if opts.onHide then opts.onHide() end
 	end)
 	frame:Hide()
-
-	-- Creiamo subito tutti i pulsanti (fuori dal combattimento).
-	for _, bag in ipairs(bagList()) do
-		for slot = 1, (Safe.Call(C_Container.GetContainerNumSlots, bag) or 0) do getButton(bag, slot) end
-	end
-	for _, b in pairs(slots) do b:Hide() end
+	return self
 end
 
 --------------------------------------------------------------------------------
--- Aprire e chiudere al posto delle borse di Blizzard
+-- Borse
 --------------------------------------------------------------------------------
+
+local bagWin
+
+local function build()
+	bagWin = NewWindow({
+		name = "AFOBagFrame", title = "Borse", prefix = "AFOBagItem", bagList = playerBags,
+		cfg = ns.db.bags, fallback = { "BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -8, 72 },
+		showMoney = true, sort = function() C_Container.SortBags() end, sortTip = "Riordina gli oggetti nelle borse",
+		openSound = "IG_BACKPACK_OPEN", closeSound = "IG_BACKPACK_CLOSE",
+	})
+	bagWin:EnsureButtons()
+	for _, b in pairs(bagWin.slots) do b:Hide() end
+end
+
+function Bags.Update() if bagWin then bagWin:Update() end end
+local function requestUpdate() if bagWin then bagWin:RequestUpdate() end end
 
 -- Le funzioni di Blizzard si chiamano a catena (ToggleAllBags chiama
 -- OpenAllBags...): raccogliamo le richieste dello stesso istante e
@@ -448,6 +495,7 @@ local resolving = false
 
 local function resolve()
 	resolving = false
+	local frame = bagWin and bagWin.frame
 	if not frame then wipe(intents) return end
 	if intents.toggle then
 		frame:SetShown(not frame:IsShown())
@@ -511,27 +559,105 @@ ns.OnLogin(function()
 	hookToggles()
 end)
 
+--------------------------------------------------------------------------------
+-- Banca
+--   La finestra di Blizzard resta "aperta" (se si chiudesse, il gioco
+--   chiuderebbe la banca) ma diventa invisibile e fuori dallo schermo.
+--------------------------------------------------------------------------------
+
+local bankWin
+local bankOpen = false
+
+local function blizzardBank(show)
+	local f = BankFrame
+	if not f then return end
+	if not f.afoPoint then
+		local p, rel, rp, x, y = f:GetPoint(1)
+		f.afoPoint = { p, rel, rp, x, y }
+	end
+	if show then
+		f:SetAlpha(1)
+		f:ClearAllPoints()
+		f:SetPoint(f.afoPoint[1] or "TOPLEFT", f.afoPoint[2] or UIParent, f.afoPoint[3] or "TOPLEFT", f.afoPoint[4] or 16, f.afoPoint[5] or -116)
+	else
+		f:SetAlpha(0)
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -3000, 0)
+	end
+end
+
+local function buildBank()
+	ns.db.bags.bank = ns.db.bags.bank or {}
+	bankWin = NewWindow({
+		name = "AFOBankFrame", title = "Banca", prefix = "AFOBankItem", bagList = bankBags,
+		cfg = ns.db.bags.bank, fallback = { "TOPLEFT", UIParent, "TOPLEFT", 40, -120 },
+		showMoney = false, sortTip = "Riordina gli oggetti in banca",
+		sort = function()
+			if C_Container.SortBankBags then C_Container.SortBankBags() end
+			if C_Container.SortAccountBankBags and ns.db.bags.sortAccount then C_Container.SortAccountBankBags() end
+		end,
+		-- Chiudendo la nostra finestra si chiude la banca, come in Blizzard.
+		onHide = function() if bankOpen and CloseBankFrame then pcall(CloseBankFrame) end end,
+	})
+end
+
+ns.On("BANKFRAME_OPENED", function()
+	Bags.Open()
+	if not (ns.db.bags.enabled and ns.db.bags.bankEnabled ~= false) then return end
+	if InCombatLockdown() then return end
+	if not bankWin then buildBank() end
+	bankOpen = true
+	blizzardBank(false)
+	bankWin:EnsureButtons()
+	bankWin.frame:Show()
+	bankWin:RequestUpdate()
+end)
+ns.On("BANKFRAME_CLOSED", function()
+	bankOpen = false
+	if bankWin then bankWin.frame:Hide() end
+	blizzardBank(true)
+end)
+for _, e in ipairs({ "PLAYERBANKSLOTS_CHANGED", "PLAYERBANKBAGSLOTS_CHANGED", "BANK_TABS_CHANGED", "BANK_BAG_SLOT_FLAGS_UPDATED" }) do
+	ns.On(e, function()
+		if bankWin and bankOpen then bankWin:EnsureButtons() bankWin:RequestUpdate() end
+	end)
+end
+
+-- Diagnostica: quali contenitori della banca vede il gioco.
+ns.Command("bancadiag", "elenca i contenitori della banca (con la banca aperta)", function()
+	local parts = {}
+	for _, bag in ipairs(bankBags()) do parts[#parts + 1] = bag .. "=" .. numSlots(bag) end
+	ns.Print("banca: " .. (#parts > 0 and table.concat(parts, ", ") or "nessun contenitore (apri la banca)"))
+end)
+
+--------------------------------------------------------------------------------
+-- Aggiornamenti
+--------------------------------------------------------------------------------
+
 for _, e in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "PLAYER_MONEY",
 	"QUEST_ACCEPTED", "QUEST_REMOVED", "INVENTORY_SEARCH_UPDATE", "BAG_CONTAINER_UPDATE" }) do
-	ns.On(e, function() requestUpdate() end)
+	ns.On(e, function()
+		requestUpdate()
+		if bankWin and bankOpen then bankWin:RequestUpdate() end
+	end)
 end
 -- Una borsa nuova: servono pulsanti nuovi (solo fuori dal combattimento).
 ns.On("BAG_CONTAINER_UPDATE", function()
-	if not frame then return end
-	ns.AfterCombat(function()
-		for _, bag in ipairs(bagList()) do
-			for slot = 1, (Safe.Call(C_Container.GetContainerNumSlots, bag) or 0) do getButton(bag, slot) end
-		end
-		requestUpdate()
-	end)
+	if bagWin then bagWin:EnsureButtons() requestUpdate() end
+	if bankWin and bankOpen then bankWin:EnsureButtons() end
 end)
 ns.On("MERCHANT_SHOW", function() Bags.Open() end)
 ns.On("MAIL_SHOW", function() Bags.Open() end)
-ns.On("BANKFRAME_OPENED", function() Bags.Open() end)
 ns.On("AUCTION_HOUSE_SHOW", function() Bags.Open() end)
 ns.On("TRADE_SHOW", function() Bags.Open() end)
 
 ns.Toggle("Borse", "Borse unificate di All For One (al posto di quelle di Blizzard)", "bags", "enabled",
 	function() ns.Print("Serve /reload per applicare.") end, "Serve /reload.")
+ns.Option({
+	section = "Borse", label = "Banca unificata (stessa finestra delle borse)",
+	get = function() return ns.db.bags.bankEnabled ~= false end,
+	set = function(v) ns.db.bags.bankEnabled = v end,
+	note = "Vale alla prossima apertura della banca.",
+})
 ns.Toggle("Borse", "Nascondi la sezione Posti liberi", "bags", "hideEmpty", function() requestUpdate() end,
 	"Per mettere un oggetto in un posto preciso lascia la sezione visibile.")
