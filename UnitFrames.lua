@@ -941,7 +941,7 @@ local function buildArc(side, unit)
 	-- Passaggio morbido; da sbloccato (per spostarli) sempre visibili.
 	f:SetAlpha(0.12)
 	f:SetScript("OnUpdate", function(self, e)
-		local want = (not ns.db.locked and 1) or (InCombatLockdown() and 0.7) or 0.12
+		local want = (not ns.db.locked and 1) or (self.noUnit and 0) or (InCombatLockdown() and 0.7) or 0.12
 		local a = self:GetAlpha()
 		if math.abs(a - want) < 0.01 then return end
 		local step = e * 2.5
@@ -989,6 +989,22 @@ local function buildArc(side, unit)
 	-- Nome sopra i numeri, stesso stile.
 	f.name = arcText(f, 12)
 	f.name:SetPoint("BOTTOM" .. p, f.hpText, "TOP" .. p, 0, 3)
+	-- Click sull'arco: sinistro seleziona, destro apre il menu dell'unità
+	-- (segui, ispeziona, commercio...). Pulsante sicuro di Blizzard; area
+	-- stretta sulla parte centrale dell'arco, per non coprire il mondo né la
+	-- rotazione della telecamera.
+	local click = CreateFrame("Button", "AFOArcClick" .. side, f, "SecureUnitButtonTemplate")
+	click:SetAllPoints(f.health)
+	click:SetAttribute("unit", unit)
+	click:SetAttribute("*type1", "target")
+	click:SetAttribute("*type2", "togglemenu")
+	click:RegisterForClicks("AnyUp")
+	local band = 26
+	if left then click:SetHitRectInsets(0, ARC_W - band, ARC_H * 0.18, ARC_H * 0.18)
+	else click:SetHitRectInsets(ARC_W - band, 0, ARC_H * 0.18, ARC_H * 0.18) end
+	click:SetFrameLevel(f:GetFrameLevel() + 5)
+	click:EnableMouse(ns.db.locked)
+	f.click = click
 	ns.RegisterMover(f, left and "Arco vita" or "Arco bersaglio")
 	arcs[side] = f
 	return f
@@ -996,8 +1012,10 @@ end
 
 local function updateArc(f)
 	local unit = f.unit
-	if unit == "target" and not bool(UnitExists, "target") then f:Hide() return end
-	f:Show()
+	-- Senza bersaglio l'arco diventa invisibile (non nascosto: contiene un
+	-- pulsante sicuro, e nasconderlo in combattimento darebbe errore).
+	f.noUnit = unit == "target" and not bool(UnitExists, "target")
+	if f.noUnit then return end
 	local hp, maxhp = Safe.Call(UnitHealth, unit), Safe.Call(UnitHealthMax, unit)
 	setBar(f.health, hp, maxhp)
 	f.health:SetStatusBarColor(soften(0.85, healthColor(unit)))
@@ -1104,6 +1122,10 @@ function Arcs.Build()
 	end)
 	ns.Listen("LOCK_CHANGED", function(locked)
 		L:EnableMouse(not locked) R:EnableMouse(not locked)
+		-- Da sbloccato si trascina l'arco; il click per il menu torna dopo.
+		if not InCombatLockdown() then
+			L.click:EnableMouse(locked) R.click:EnableMouse(locked)
+		end
 	end)
 	-- Il bersaglio del bersaglio non ha eventi: controllo leggero 4 volte al secondo.
 	C_Timer.NewTicker(0.25, function() if R:IsShown() then pcall(updateArc, R) end end)

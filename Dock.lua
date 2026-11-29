@@ -518,10 +518,11 @@ function Console.ApplyB(full)
 	putIn(DebuffFrame, holders.Debuffs, "TOPRIGHT")
 	placeMinimapB()
 	hookMinimap()
-	-- Minaccia sotto l'arco del bersaglio (una volta sola: poi resta dove la metti).
-	if (ns.db.console.threatB or 0) < 1 then
-		ns.db.console.threatB = 1
-		ns.db.threat.point = { "TOPLEFT", "CENTER", 160, -200 }
+	-- Minaccia al centro, sotto archi e barra di lancio (una volta sola: poi
+	-- resta dove la metti).
+	if (ns.db.console.threatB or 0) < 2 then
+		ns.db.console.threatB = 2
+		ns.db.threat.point = { "TOP", "CENTER", 0, -214 }
 		if AFOThreat then ns.RestorePoint(AFOThreat, ns.db.threat.point, {}) end
 	end
 	-- Chat con il font del gioco (Arial Narrow): nitido e non allargato.
