@@ -282,6 +282,13 @@ local hideAt = 0
 
 local function num(v)
 	if v == nil then return "" end
+	-- Valori normali: niente decimali, migliaia abbreviate.
+	local okN, plain = pcall(function()
+		if v >= 10000 then return string.format("%.1fk", v / 1000) end
+		return string.format("%d", math.floor(v + 0.5))
+	end)
+	if okN then return plain end
+	-- Valori segreti (in combattimento): li formatta il gioco.
 	local ok, s = pcall(AbbreviateNumbers or AbbreviateLargeNumbers, v)
 	if ok and s then return s end
 	return v
@@ -356,7 +363,7 @@ local function build()
 		Theme.SetFont(r.name, 11, "", true)
 		r.name:SetShadowOffset(1, -1)
 		r.name:SetPoint("LEFT", 6, 0)
-		r.name:SetWidth(110)
+		r.name:SetPoint("RIGHT", r, "RIGHT", -92, 0)
 		r.name:SetJustifyH("LEFT")
 		r.name:SetWordWrap(false)
 		r.value = r:CreateFontString(nil, "OVERLAY")

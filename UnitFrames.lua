@@ -320,6 +320,7 @@ end
 local function castStart(f, channel)
 	local cb = f.castbar
 	if not cb then return end
+	cb.channel = channel
 	local fn = channel and UnitChannelInfo or UnitCastingInfo
 	if not fn then return end
 	local name, _, texture, startMS, endMS, _, _, notInterruptible = Safe.Call(fn, f.unit)
@@ -357,7 +358,7 @@ local CAST_EVENTS = {
 	UNIT_SPELLCAST_START = "start", UNIT_SPELLCAST_DELAYED = "start",
 	UNIT_SPELLCAST_CHANNEL_START = "channel", UNIT_SPELLCAST_CHANNEL_UPDATE = "channel",
 	UNIT_SPELLCAST_STOP = "stop", UNIT_SPELLCAST_FAILED = "fail", UNIT_SPELLCAST_INTERRUPTED = "fail",
-	UNIT_SPELLCAST_CHANNEL_STOP = "success", UNIT_SPELLCAST_SUCCEEDED = "success",
+	UNIT_SPELLCAST_CHANNEL_STOP = "chanstop", UNIT_SPELLCAST_SUCCEEDED = "success",
 }
 
 --------------------------------------------------------------------------------
@@ -418,7 +419,10 @@ local function onEvent(f, event, unit)
 	if handler then handler(f) return end
 	local cast = CAST_EVENTS[event]
 	if cast then
-		if cast == "success" then castFinish(f.castbar, true)
+		-- Nei canalizzati "riuscito" arriva all'inizio del canale: la barra
+		-- resta finché il canale non finisce davvero.
+		if cast == "success" and f.castbar and f.castbar.channel and f.castbar:IsShown() then return end
+		if cast == "success" or cast == "chanstop" then castFinish(f.castbar, true)
 		elseif cast == "fail" then castFinish(f.castbar, false)
 		elseif cast == "stop" then
 			-- STOP arriva anche dopo SUCCEEDED: lasciamo finire l'effetto.
