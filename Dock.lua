@@ -669,3 +669,89 @@ ns.Option({
 })
 
 end
+
+--------------------------------------------------------------------------------
+-- Chat e missioni più scure quando non servono
+--   Al 65% finché non ci passi sopra col mouse, non arriva un messaggio o non
+--   si aggiorna una missione; poi restano piene per 10 secondi. La chat resta
+--   piena anche mentre scrivi.
+--------------------------------------------------------------------------------
+
+do
+	local IDLE, HOLD = 0.65, 10
+	local wake = { chat = 0, quests = 0 }
+
+	local function chatFrames()
+		local list = {}
+		for i = 1, (NUM_CHAT_WINDOWS or 10) do
+			local cf = _G["ChatFrame" .. i]
+			if cf and cf:IsShown() then list[#list + 1] = cf end
+		end
+		return list
+	end
+
+	local function over(frames)
+		for _, f in ipairs(frames) do
+			if f and f:IsShown() and f:IsMouseOver(8, -8, -8, 8) then return true end
+		end
+		return false
+	end
+
+	local function fadeTo(f, want, e)
+		local a = f:GetAlpha()
+		if math.abs(a - want) < 0.01 then return end
+		local step = e * 2
+		f:SetAlpha(a < want and math.min(want, a + step) or math.max(want, a - step))
+	end
+
+	local function editing()
+		local eb = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
+		return eb and eb:IsShown()
+	end
+
+	local driver = CreateFrame("Frame")
+	local acc = 0
+	driver:SetScript("OnUpdate", function(_, e)
+		acc = acc + e
+		if acc < 0.05 then return end
+		local dt = acc
+		acc = 0
+		local on = ns.db.dimIdle ~= false and ns.db.locked
+		local now = GetTime()
+		-- Chat
+		local frames = chatFrames()
+		local tabs = {}
+		for _, cf in ipairs(frames) do tabs[#tabs + 1] = _G[cf:GetName() .. "Tab"] end
+		local chatFull = not on or editing() or over(frames) or over(tabs) or now < wake.chat
+		for _, cf in ipairs(frames) do fadeTo(cf, chatFull and 1 or IDLE, dt) end
+		-- Missioni
+		local tr = AFOTrackerFrame
+		if tr and tr:IsShown() then
+			local full = not on or over({ tr }) or now < wake.quests
+			fadeTo(tr, full and 1 or IDLE, dt)
+		end
+	end)
+
+	-- Un messaggio nuovo in chat la riaccende.
+	ns.OnLogin(function()
+		for i = 1, (NUM_CHAT_WINDOWS or 10) do
+			local cf = _G["ChatFrame" .. i]
+			if cf and cf.AddMessage then
+				hooksecurefunc(cf, "AddMessage", function() wake.chat = GetTime() + HOLD end)
+			end
+		end
+	end)
+	-- Missione presa, consegnata o con un obiettivo che avanza.
+	for _, ev in ipairs({ "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_WATCH_UPDATE", "UNIT_QUEST_LOG_CHANGED" }) do
+		ns.On(ev, function(_, unit)
+			if ev == "UNIT_QUEST_LOG_CHANGED" and unit ~= "player" then return end
+			wake.quests = GetTime() + HOLD
+		end)
+	end
+
+	ns.Option({
+		section = "Generale", label = "Chat e missioni più scure quando non le usi",
+		get = function() return ns.db.dimIdle ~= false end,
+		set = function(v) ns.db.dimIdle = v end,
+	})
+end

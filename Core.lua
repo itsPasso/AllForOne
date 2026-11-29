@@ -174,6 +174,7 @@ ns.defaults = {
 		integration = { hideQuestieTracker = true, collectButtons = true, disableDuplicates = true },
 		threat = { enabled = true, onlyCombat = true, warn = true, point = nil },
 		alerts = { proc = true, ready = true, lowHealth = true },
+		meter = { enabled = true, mode = 1 },
 		combatText = { enabled = true, target = true, incoming = true, size = 16 },
 		prof = { assistant = true },
 		guide = { point = nil },

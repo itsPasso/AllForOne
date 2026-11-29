@@ -248,28 +248,204 @@ ns.Command("avvisi", "prova gli avvisi al centro", function()
 	C_Timer.After(0.4, function() showIcon(132090, "Pronta", 0.55, 0.95, 0.6) end)
 end)
 
--- Diagnostica temporanea: cosa offre il gioco per il contatore danni.
+-- Diagnostica temporanea: le funzioni del contatore danni del gioco.
 ns.Command("dannidiag", "elenca le funzioni del contatore danni del gioco", function()
-	local found = false
-	for _, name in ipairs({ "C_DamageMeter", "DamageMeter", "C_CombatLog" }) do
-		local api = _G[name]
-		if type(api) == "table" then
-			found = true
-			local keys = {}
-			for k in pairs(api) do keys[#keys + 1] = tostring(k) end
-			table.sort(keys)
-			ns.Print(name .. ": " .. table.concat(keys, ", "))
-		end
-	end
-	if Enum then
-		for k, v in pairs(Enum) do
-			if type(k) == "string" and k:find("DamageMeter") then
-				local vals = {}
-				for vk, vv in pairs(v) do vals[#vals + 1] = vk .. "=" .. tostring(vv) end
-				ns.Print("Enum." .. k .. ": " .. table.concat(vals, ", "))
-			end
-		end
-	end
-	ns.Print("COMBAT_LOG_EVENT_UNFILTERED: " .. tostring(C_EventUtils and C_EventUtils.IsEventValid and C_EventUtils.IsEventValid("COMBAT_LOG_EVENT_UNFILTERED")))
-	if not found then ns.Print("nessuna API del contatore danni trovata.") end
+	local api = C_DamageMeter
+	if type(api) ~= "table" then ns.Print("C_DamageMeter non esiste.") return end
+	local keys = {}
+	for k in pairs(api) do keys[#keys + 1] = tostring(k) end
+	table.sort(keys)
+	ns.Print("C_DamageMeter: " .. table.concat(keys, ", "))
 end)
+
+--------------------------------------------------------------------------------
+-- Contatore danni
+--   Usa il contatore integrato del gioco (C_DamageMeter, lo stesso di
+--   Blizzard): All For One lo mostra piccolo in basso a destra, nel suo stile.
+--   Compare in combattimento e resta 15 secondi dopo. Click sul titolo:
+--   Danni -> Cure -> Danni subiti. Tasto destro: azzera.
+--   In combattimento i numeri possono essere "segreti": il gioco li lascia
+--   mostrare ma non confrontare, quindi l'ordine è quello che dà il gioco.
+--------------------------------------------------------------------------------
+
+local Meter = {}
+ns.Meter = Meter
+
+local ROWS, ROW_H, W = 5, 17, 230
+local MODES = {
+	{ key = "DamageDone", label = "Danni", ps = true },
+	{ key = "HealingDone", label = "Cure", ps = true },
+	{ key = "DamageTaken", label = "Danni subiti" },
+}
+local meter, rows = nil, {}
+local hideAt = 0
+
+local function num(v)
+	if v == nil then return "" end
+	local ok, s = pcall(AbbreviateNumbers or AbbreviateLargeNumbers, v)
+	if ok and s then return s end
+	return v
+end
+
+local function setText(fs, v)
+	if not pcall(fs.SetText, fs, v) then pcall(fs.SetText, fs, "") end
+end
+
+local function classColor(file)
+	local ok, c = pcall(function() return file and C_ClassColor and C_ClassColor.GetClassColor(file) end)
+	if ok and c then return c.r, c.g, c.b end
+	local a = Theme.colors.accent
+	return a[1], a[2], a[3]
+end
+
+local function build()
+	meter = CreateFrame("Frame", "AFODamageMeter", UIParent)
+	meter:SetSize(W, 22 + ROWS * (ROW_H + 2))
+	meter:SetFrameStrata("LOW")
+	meter:SetClampedToScreen(true)
+	meter:SetMovable(true)
+	meter:EnableMouse(true)
+	meter:RegisterForDrag("LeftButton")
+	meter:SetScript("OnDragStart", function(self) if not ns.db.locked or IsShiftKeyDown() then self:StartMoving() end end)
+	meter:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		ns.db.meter.point = ns.SavePoint(self)
+	end)
+	ns.RestorePoint(meter, ns.db.meter.point, { "BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -14, 120 })
+	Theme.Panel(meter)
+
+	local head = CreateFrame("Button", nil, meter)
+	head:SetPoint("TOPLEFT") head:SetPoint("TOPRIGHT") head:SetHeight(20)
+	head:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	meter.title = head:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(meter.title, 12, "", true)
+	meter.title:SetPoint("LEFT", 8, 0)
+	meter.time = head:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(meter.time, 11, "")
+	meter.time:SetPoint("RIGHT", -8, 0)
+	local m = Theme.colors.muted
+	meter.time:SetTextColor(m[1], m[2], m[3])
+	head:SetScript("OnClick", function(_, button)
+		if button == "RightButton" then
+			if C_DamageMeter.ResetAllCombatSessions then pcall(C_DamageMeter.ResetAllCombatSessions) end
+		else
+			ns.db.meter.mode = (ns.db.meter.mode or 1) % #MODES + 1
+		end
+		Meter.Update()
+	end)
+	head:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine("Contatore", 1, 1, 1)
+		GameTooltip:AddLine("Click: danni / cure / danni subiti", 0.8, 0.8, 0.8)
+		GameTooltip:AddLine("Tasto destro: azzera", 0.8, 0.8, 0.8)
+		GameTooltip:Show()
+	end)
+	head:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	meter:SetScript("OnDragStart", function(self) if not ns.db.locked or IsShiftKeyDown() then self:StartMoving() end end)
+	local a = Theme.colors.accent
+	local line = meter:CreateTexture(nil, "BORDER")
+	line:SetColorTexture(a[1], a[2], a[3], 0.6)
+	line:SetPoint("TOPLEFT", 1, -20) line:SetPoint("TOPRIGHT", -1, -20) line:SetHeight(1)
+
+	for i = 1, ROWS do
+		local r = Theme.Bar(meter)
+		r:SetHeight(ROW_H)
+		r:SetPoint("TOPLEFT", 4, -24 - (i - 1) * (ROW_H + 2))
+		r:SetPoint("TOPRIGHT", -4, -24 - (i - 1) * (ROW_H + 2))
+		r.name = r:CreateFontString(nil, "OVERLAY")
+		Theme.SetFont(r.name, 11, "", true)
+		r.name:SetShadowOffset(1, -1)
+		r.name:SetPoint("LEFT", 6, 0)
+		r.name:SetWidth(110)
+		r.name:SetJustifyH("LEFT")
+		r.name:SetWordWrap(false)
+		r.value = r:CreateFontString(nil, "OVERLAY")
+		Theme.SetFont(r.value, 11, "")
+		r.value:SetShadowOffset(1, -1)
+		r.value:SetPoint("RIGHT", -6, 0)
+		r:Hide()
+		rows[i] = r
+	end
+	ns.RegisterMover(meter, "Contatore danni")
+	meter:Hide()
+end
+
+function Meter.Update()
+	if not meter then return end
+	local mode = MODES[ns.db.meter.mode or 1] or MODES[1]
+	meter.title:SetText(mode.label)
+	local typeEnum = Enum.DamageMeterType and Enum.DamageMeterType[mode.key]
+	local cur = Enum.DamageMeterSessionType and Enum.DamageMeterSessionType.Current
+	local ok, session = pcall(C_DamageMeter.GetCombatSessionFromType, cur, typeEnum)
+	local sources = ok and type(session) == "table" and (session.combatSources or session.sources) or {}
+	-- Durata: se è un valore segreto non si può fare il conto, la lasciamo vuota.
+	if not pcall(function()
+		local dur = C_DamageMeter.GetSessionDurationSeconds(cur)
+		meter.time:SetFormattedText("%d:%02d", math.floor(dur / 60), math.floor(dur % 60))
+	end) then meter.time:SetText("") end
+	local maxAmount = ok and type(session) == "table" and session.maxAmount
+	for i = 1, ROWS do
+		local r, s = rows[i], sources[i]
+		if type(s) == "table" then
+			-- Barra e numeri accettano valori segreti; i controlli no: tutto protetto.
+			r:SetMinMaxValues(0, 1)
+			pcall(r.SetMinMaxValues, r, 0, maxAmount)
+			pcall(r.SetValue, r, s.totalAmount)
+			local cr, cg, cb = classColor(s.classFilename)
+			r:SetStatusBarColor(cr * 0.8, cg * 0.8, cb * 0.8, 0.9)
+			setText(r.name, s.name)
+			local okV = mode.ps and pcall(r.value.SetFormattedText, r.value, "%s  (%s)", num(s.totalAmount), num(s.amountPerSecond))
+			if not okV then setText(r.value, num(s.totalAmount)) end
+			r:Show()
+		else
+			r:Hide()
+		end
+	end
+end
+
+local ticker
+local function startTicker()
+	if ticker then return end
+	ticker = C_Timer.NewTicker(0.5, function()
+		if not meter then return end
+		if not InCombatLockdown() and GetTime() > hideAt and ns.db.locked then
+			meter:Hide()
+			ticker:Cancel()
+			ticker = nil
+			return
+		end
+		pcall(Meter.Update)
+	end)
+end
+
+local function available()
+	return ns.db.meter.enabled and C_DamageMeter and C_DamageMeter.GetCombatSessionFromType
+		and (not C_DamageMeter.IsDamageMeterAvailable or C_DamageMeter.IsDamageMeterAvailable())
+end
+
+ns.On("PLAYER_REGEN_DISABLED", function()
+	if not available() then return end
+	if not meter then build() end
+	meter:Show()
+	startTicker()
+end)
+ns.On("PLAYER_REGEN_ENABLED", function()
+	if not meter then return end
+	hideAt = GetTime() + 15
+	pcall(Meter.Update)
+end)
+ns.Listen("LOCK_CHANGED", function(locked)
+	if not available() then return end
+	if not meter then build() end
+	if not locked then meter:Show() pcall(Meter.Update) else hideAt = GetTime() + 3 startTicker() end
+end)
+
+ns.Command("danni", "mostra il contatore danni (resta 15 secondi)", function()
+	if not available() then ns.Print("contatore danni non disponibile o spento.") return end
+	if not meter then build() end
+	meter:Show()
+	hideAt = GetTime() + 15
+	startTicker()
+	pcall(Meter.Update)
+end)
+ns.Toggle("Avvisi", "Contatore danni in combattimento", "meter", "enabled")
