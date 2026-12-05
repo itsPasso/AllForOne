@@ -244,6 +244,13 @@ local function createButton(bar, def, i)
 	-- del tasto in base all'impostazione "lancia alla pressione del tasto".
 	b:RegisterForClicks("AnyUp", "AnyDown")
 	b:RegisterForDrag("LeftButton", "RightButton")
+	-- Shift + click col mouse non lancia: con Shift si trascina la spell per
+	-- spostarla. Vale solo per i tasti del mouse (1 e 2): le scorciatoie da
+	-- tastiera arrivano come "Keybind" e lanciano sempre, anche con Shift.
+	b:SetAttribute("shift-type1", "macro")
+	b:SetAttribute("shift-macrotext1", "")
+	b:SetAttribute("shift-type2", "macro")
+	b:SetAttribute("shift-macrotext2", "")
 
 	-- Grafica: fondo, icona, bordo, testi.
 	-- Riquadro: angoli arrotondati, fondo scuro, anello chiaro (stile unico).
@@ -619,7 +626,7 @@ local function applyBindings()
 				if b:IsShown() then
 					local keys = { GetBindingKey(b.bindingName) }
 					for _, key in ipairs(keys) do
-						SetOverrideBindingClick(bindingOwner, false, key, b:GetName(), "LeftButton")
+						SetOverrideBindingClick(bindingOwner, false, key, b:GetName(), "Keybind")
 					end
 				end
 			end
