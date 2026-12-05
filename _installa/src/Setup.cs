@@ -200,7 +200,7 @@ namespace AllForOneSetup
 			Application.DoEvents();
 			for (int i = 0; i < pages.Length; i++)
 			{
-				if (i == 4) { txtLog.Text = "1/4  All For One\r\n     già presente\r\n2/4  Aggiornatore\r\n     pronto"; }
+				if (i == 4) { txtLog.Text = "1/4  All For One\r\n     installato\r\n2/4  Aggiornatore\r\n     pronto"; }
 				step = i;
 				for (int p = 0; p < pages.Length; p++) pages[p].Visible = p == i;
 				lblStep.Text = "PASSO " + (i + 1) + " DI " + pages.Length;
@@ -547,9 +547,11 @@ namespace AllForOneSetup
 
 			// 1. All For One
 			Log("1/4  All For One");
-			if (File.Exists(Path.Combine(afo, "AllForOne.toc")) && File.Exists(Path.Combine(afo, @"_installa\update.ps1")))
+			// Sempre l'ultima versione: l'aggiornatore si copia da qui, e una copia
+			// vecchia porterebbe con sé un aggiornatore vecchio.
+			if (Directory.Exists(Path.Combine(afo, ".git")) && File.Exists(Path.Combine(afo, @"_installa\update.ps1")))
 			{
-				Log("     già presente in " + afo);
+				Log("     copia di sviluppo in " + afo + ", la lascio com'è");
 			}
 			else
 			{
