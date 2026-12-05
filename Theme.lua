@@ -124,13 +124,13 @@ local WOW_EDGES = {
 }
 -- Cornice di metallo brunito delle finestre moderne di Blizzard (la stessa
 -- del riquadro Party): a 9 parti, si adatta a ogni misura.
-local function metalEdge(frame)
+local function metalEdge(frame, layout)
 	if not (NineSliceUtil and NineSliceUtil.ApplyLayoutByName) then return false end
 	local ok, f = pcall(CreateFrame, "Frame", nil, frame, "NineSlicePanelTemplate")
 	if not ok or not f then return false end
 	f:SetAllPoints()
 	f:SetFrameLevel(frame:GetFrameLevel())
-	local applied = pcall(NineSliceUtil.ApplyLayoutByName, f, "ButtonFrameTemplateNoPortrait")
+	local applied = pcall(NineSliceUtil.ApplyLayoutByName, f, layout)
 	if not applied then f:Hide() return false end
 	f:EnableMouse(false)
 	frame.afoEdge = f
@@ -139,9 +139,14 @@ end
 
 function Theme.WowEdge(frame, kind)
 	if frame.afoEdge then return true end
+	-- metal: cornice spessa delle finestre; thin: quella sottile dei pannelli
+	-- semplici, senza barra del titolo (adatta ai riquadri piccoli).
 	if kind == "metal" then
-		if metalEdge(frame) then return true end
+		if metalEdge(frame, "ButtonFrameTemplateNoPortrait") then return true end
 		kind = "dialog"
+	elseif kind == "thin" then
+		if metalEdge(frame, "SimplePanelTemplate") then return true end
+		kind = "tooltip"
 	end
 	if not BackdropTemplateMixin then return false end
 	local e = WOW_EDGES[kind or "tooltip"]
@@ -158,27 +163,20 @@ function Theme.WowEdge(frame, kind)
 	return true
 end
 
--- Intestazione delle sezioni del tracker (Missioni, Reagenti): la grafica
--- dell'intestazione del tracker originale. Prova i nomi delle versioni del
--- gioco più recenti; se nessuno esiste, restituisce false.
-local HEADER_ATLASES = { "UI-QuestTracker-Primary-Objective-Header", "Objective-Header", "QuestLogTitleHighlight" }
+-- Intestazione delle sezioni (Missioni, Reagenti): sotto il titolo la riga
+-- dorata che sfuma ai lati, quella che separa le parti dei tooltip del gioco.
 function Theme.WowHeader(header)
-	if Theme.style ~= "oro" or header.afoWowHeader then return header.afoWowHeader ~= nil end
-	if not (C_Texture and C_Texture.GetAtlasInfo) then return false end
-	for _, name in ipairs(HEADER_ATLASES) do
-		if C_Texture.GetAtlasInfo(name) then
-			local t = header:CreateTexture(nil, "BACKGROUND", nil, 1)
-			t.afoOwn = true
-			t:SetAtlas(name, false)
-			t:SetPoint("LEFT", header, "LEFT", 0, -2)
-			t:SetPoint("RIGHT", header, "RIGHT", 0, -2)
-			t:SetHeight(header:GetHeight() + 10)
-			header.afoWowHeader = name
-			return true
-		end
-	end
-	header.afoWowHeader = false
-	return false
+	if Theme.style ~= "oro" then return false end
+	if header.afoWowHeader ~= nil then return header.afoWowHeader end
+	local t = header:CreateTexture(nil, "ARTWORK")
+	t.afoOwn = true
+	local ok, res = pcall(t.SetTexture, t, "Interface\\Common\\UI-TooltipDivider-Transparent")
+	if not ok or res == false then t:Hide() header.afoWowHeader = false return false end
+	t:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 6, -3)
+	t:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -6, -3)
+	t:SetHeight(8)
+	header.afoWowHeader = true
+	return true
 end
 
 -- Pulsante rosso con bordo d'oro, quello delle finestre del gioco.
@@ -279,7 +277,7 @@ function Theme.Panel(frame, color, edge)
 	if not ok then bg:SetColorTexture(c[1], c[2], c[3], c[4]) end
 	bg:SetAllPoints()
 	Theme.Grain(frame, "BACKGROUND", -7, 0.6)
-	if not (Theme.style == "oro" and Theme.WowEdge(frame, edge or "tooltip")) then Theme.Bevel(frame, 0.08) end
+	if not (Theme.style == "oro" and Theme.WowEdge(frame, edge or "thin")) then Theme.Bevel(frame, 0.08) end
 	frame.bg = bg
 	return frame
 end

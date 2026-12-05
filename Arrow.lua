@@ -119,6 +119,7 @@ local function build()
 	line:SetPoint("TOPLEFT", 1, -1)
 	line:SetPoint("TOPRIGHT", -1, -1)
 	line:SetHeight(2)
+	if Theme.style == "oro" then line:Hide() end
 	frame.card = card
 
 	local title = Theme.Text(card, 13, Theme.colors.text)
