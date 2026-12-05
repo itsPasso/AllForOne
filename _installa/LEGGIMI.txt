@@ -34,7 +34,7 @@ IN GIOCO
    /afo unlock           sposta le parti dell'interfaccia (griglia e calamita);
                          poi /afo lock. Anche Shift + trascina.
    /afo versione a       interfaccia completa in viola
-   /afo versione b       grafica originale di Blizzard, archi della vita
+   /afo versione b       grafica originale di Blizzard, archi della vita (predefinita)
                          (dopo il cambio scrivi /reload)
    /afo segui            la freccia segue da sola la guida delle missioni
    /afo profilo          salva, carica e condividi la disposizione

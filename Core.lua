@@ -193,7 +193,7 @@ ns.defaults = {
 		nodes = {},  -- [mapID] = { {x, y, name, kind, seen}, ... } nodi registrati
 		style = { hexIcons = true },
 		console = { enabled = true },
-		variant = "A",
+		variant = "B",  -- chi installa da zero parte dalla B (/afo versione a per la viola)
 		bars = { enabled = true, hideMacroNames = false, hideArt = true, hotkeySize = 11, hideEmpty = true, custom = true, effects = true },
 		frames = { classColors = true, flatBars = true, classHealth = false },
 		uf = { enabled = true, party = true, points = {} },
@@ -201,7 +201,7 @@ ns.defaults = {
 			autoRepair = true, sellJunk = true, autoQuest = false,
 			infoBar = true, uiFont = true,
 		},
-		skins = { minimap = true, chat = true, tooltip = true, buffs = true, worldmap = true, menus = true, windows = true },
+		skins = { minimap = true, chat = true, tooltip = false, buffs = true, worldmap = false, menus = true, windows = false },
 	},
 	char = {
 		collapsed = {}, -- [questID] = true

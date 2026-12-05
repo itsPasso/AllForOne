@@ -27,7 +27,7 @@ Il programma non è firmato: Windows può chiedere conferma ("Ulteriori informaz
 | `/afo` | elenco dei comandi |
 | `/afo opzioni` | impostazioni |
 | `/afo unlock` / `/afo lock` | sposta le parti dell'interfaccia |
-| `/afo versione a` / `/afo versione b` | cambia stile (poi `/reload`) |
+| `/afo versione a` / `/afo versione b` | cambia stile (poi `/reload`). Si parte dalla B: grafica Blizzard, archi della vita, minimappa in alto a destra |
 | `/afo segui` | la freccia segue da sola la guida delle missioni |
 | `/afo profilo` | salva, carica e condividi la disposizione |
 | `/afo console` | rimette tutto al posto di partenza |
