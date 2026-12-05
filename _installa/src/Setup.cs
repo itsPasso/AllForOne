@@ -288,7 +288,7 @@ namespace AllForOneSetup
 			verify.Location = new Point(506, 186);
 			verify.Click += delegate { VerifyKey(); };
 			p.Controls.Add(verify);
-			lblKeyState = new Label { Location = new Point(28, 226), Size = new Size(584, 26) };
+			lblKeyState = new Label { Location = new Point(28, 226), Size = new Size(584, 36) };
 			p.Controls.Add(lblKeyState);
 			Muted(p, "La chiave resta solo su questo PC, nella cartella AFO-Updater. Non passarla ad altri.", 262, 40);
 		}
@@ -433,9 +433,19 @@ namespace AllForOneSetup
 			}
 		}
 
+		// Toglie spazi, a capo e caratteri invisibili che a volte arrivano col copia e incolla.
+		static string CleanKey(string s)
+		{
+			var sb = new StringBuilder();
+			foreach (char c in s ?? "")
+				if (c > ' ' && c != '​' && c != '‌' && c != '‍' && c != '﻿' && c != ' ') sb.Append(c);
+			return sb.ToString().Trim('"', '\'');
+		}
+
 		bool VerifyKey()
 		{
-			string key = txtKey.Text.Trim();
+			string key = CleanKey(txtKey.Text);
+			if (key != txtKey.Text) txtKey.Text = key;
 			if (key.Length < 20)
 			{
 				lblKeyState.ForeColor = Colors.Bad;
@@ -443,18 +453,36 @@ namespace AllForOneSetup
 				return false;
 			}
 			Cursor = Cursors.WaitCursor;
+			string why = null;
 			try
 			{
 				var req = (HttpWebRequest)WebRequest.Create("https://api.curseforge.com/v1/games/1");
 				req.Headers["x-api-key"] = key;
 				req.Accept = "application/json";
+				req.UserAgent = "AFO-Setup";
 				req.Timeout = 20000;
 				using (var resp = (HttpWebResponse)req.GetResponse()) { keyOk = resp.StatusCode == HttpStatusCode.OK; }
 			}
-			catch { keyOk = false; }
+			catch (WebException ex)
+			{
+				keyOk = false;
+				var r = ex.Response as HttpWebResponse;
+				if (r != null)
+				{
+					int code = (int)r.StatusCode;
+					why = (code == 401 || code == 403)
+						? "CurseForge rifiuta questa chiave (errore " + code + "). Copiala di nuovo intera da \"API keys\": inizia con $2a$10$ ed è lunga 60 caratteri (questa: " + key.Length + ")."
+						: "CurseForge risponde con un errore (" + code + "). Riprova tra qualche minuto.";
+				}
+				else
+				{
+					why = "Non riesco a collegarmi a CurseForge: controlla la connessione, o se antivirus o firewall bloccano questo programma. (" + ex.Status + ")";
+				}
+			}
+			catch (Exception ex) { keyOk = false; why = "Errore durante la verifica: " + ex.Message; }
 			finally { Cursor = Cursors.Default; }
 			lblKeyState.ForeColor = keyOk ? Colors.Ok : Colors.Bad;
-			lblKeyState.Text = keyOk ? "La chiave funziona." : "CurseForge non accetta questa chiave (o manca la connessione). Ricontrolla e riprova.";
+			lblKeyState.Text = keyOk ? "La chiave funziona." : why;
 			return keyOk;
 		}
 
@@ -469,7 +497,7 @@ namespace AllForOneSetup
 		void StartInstall()
 		{
 			btnNext.Enabled = false;
-			string key = txtKey.Text.Trim();
+			string key = CleanKey(txtKey.Text);
 			bool auto = chkAuto.Checked, now = chkNow.Checked;
 			var w = new BackgroundWorker();
 			string error = null;
