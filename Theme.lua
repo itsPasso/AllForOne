@@ -139,6 +139,29 @@ function Theme.WowEdge(frame, kind)
 	return true
 end
 
+-- Intestazione delle sezioni del tracker (Missioni, Reagenti): la grafica
+-- dell'intestazione del tracker originale. Prova i nomi delle versioni del
+-- gioco più recenti; se nessuno esiste, restituisce false.
+local HEADER_ATLASES = { "UI-QuestTracker-Primary-Objective-Header", "Objective-Header", "QuestLogTitleHighlight" }
+function Theme.WowHeader(header)
+	if Theme.style ~= "oro" or header.afoWowHeader then return header.afoWowHeader ~= nil end
+	if not (C_Texture and C_Texture.GetAtlasInfo) then return false end
+	for _, name in ipairs(HEADER_ATLASES) do
+		if C_Texture.GetAtlasInfo(name) then
+			local t = header:CreateTexture(nil, "BACKGROUND", nil, 1)
+			t.afoOwn = true
+			t:SetAtlas(name, false)
+			t:SetPoint("LEFT", header, "LEFT", 0, -2)
+			t:SetPoint("RIGHT", header, "RIGHT", 0, -2)
+			t:SetHeight(header:GetHeight() + 10)
+			header.afoWowHeader = name
+			return true
+		end
+	end
+	header.afoWowHeader = false
+	return false
+end
+
 -- Pulsante rosso con bordo d'oro, quello delle finestre del gioco.
 function Theme.WowButton(b, bg, text)
 	if Theme.style ~= "oro" or not b.SetNormalTexture then return end
@@ -223,8 +246,10 @@ end
 -- Pannello scuro con bordo sottile di 1 pixel.
 local MEDIA_PANEL = "Interface\\AddOns\\" .. (...) .. "\\Media\\Panel.tga"
 
-function Theme.Panel(frame, color)
+function Theme.Panel(frame, color, edge)
 	local c = color or Theme.colors.bg
+	-- Tema oro: i fondi grigio-blu scelti a mano diventano il bruno del tema.
+	if color and Theme.style == "oro" then c = Theme.colors.window end
 	local bg = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
 	bg.afoOwn = true
 	-- Pannelli (tracker, info, menu): squadrati, niente tagli. Sfumatura
@@ -235,7 +260,7 @@ function Theme.Panel(frame, color)
 	if not ok then bg:SetColorTexture(c[1], c[2], c[3], c[4]) end
 	bg:SetAllPoints()
 	Theme.Grain(frame, "BACKGROUND", -7, 0.6)
-	if not (Theme.style == "oro" and Theme.WowEdge(frame, "tooltip")) then Theme.Bevel(frame, 0.08) end
+	if not (Theme.style == "oro" and Theme.WowEdge(frame, edge or "tooltip")) then Theme.Bevel(frame, 0.08) end
 	frame.bg = bg
 	return frame
 end

@@ -83,7 +83,7 @@ local function build()
 	window:SetScript("OnDragStart", window.StartMoving)
 	window:SetScript("OnDragStop", window.StopMovingOrSizing)
 	window:SetClampedToScreen(true)
-	Theme.Panel(window, { 0.05, 0.06, 0.08, 0.96 })
+	Theme.Panel(window, { 0.05, 0.06, 0.08, 0.96 }, "dialog")
 	tinsert(UISpecialFrames, "AFOOptionsFrame") -- si chiude con Esc
 
 	local title = Theme.Text(window, 16)

@@ -875,6 +875,7 @@ local function build()
 	accent:SetHeight(2)
 	accent:SetPoint("BOTTOMLEFT", PAD, 0)
 	accent:SetWidth(28)
+	if Theme.WowHeader(header) then accent:Hide() end
 
 	headerTitle = Theme.Text(header, 13, Theme.colors.text)
 	Theme.TitleFont(headerTitle, 15)
@@ -1287,6 +1288,7 @@ do
 		accent:SetHeight(2)
 		accent:SetPoint("BOTTOMLEFT", PAD, 0)
 		accent:SetWidth(28)
+		if Theme.WowHeader(header) then accent:Hide() end
 
 		title = Theme.Text(header, 13, Theme.colors.text)
 		Theme.TitleFont(title, 15)
