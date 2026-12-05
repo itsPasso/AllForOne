@@ -1144,8 +1144,8 @@ ns.OnLogin(function() C_Timer.After(1, function() pcall(Arcs.Build) end) end)
 -- Cure al click (come VuhDo/Clique): una spell per ogni combinazione di
 -- tasto del mouse e Shift/Ctrl/Alt, lanciata sul compagno che clicchi.
 --   * Vale sui riquadri del gruppo e su di te (riquadro e arco della vita).
---   * Click sinistro semplice resta "seleziona"; destro semplice resta il
---     menu finché non ci metti una spell.
+--   * Click sinistro e destro semplici restano "bersaglio" e "menu" finché
+--     non ci metti una spell.
 --   * Si accende e si spegne quando vuoi: /afo cure on|off, finestra,
 --     menu rapido. Spento, i riquadri tornano normali.
 --   * Le impostazioni sono per personaggio (ogni classe ha le sue cure).
@@ -1187,19 +1187,23 @@ function Cure.Apply()
 		for _, m in ipairs(CC_MODS) do
 			for _, b in ipairs(CC_BUTTONS) do
 				local n = b[1]
-				-- Il sinistro semplice resta sempre "seleziona".
-				if not (m[1] == "" and n == 1) then
-					local bind = db.enabled and db.binds[m[1] .. n]
-					pcall(function()
-						if bind and bind.name then
-							f:SetAttribute(m[1] .. "type" .. n, "spell")
-							f:SetAttribute(m[1] .. "spell" .. n, bind.name)
-						else
-							f:SetAttribute(m[1] .. "type" .. n, nil)
-							f:SetAttribute(m[1] .. "spell" .. n, nil)
-						end
-					end)
-				end
+				-- Casella vuota: il riquadro torna a fare quello che faceva prima
+				-- (di solito bersaglio col sinistro e menu col destro).
+				local tKey, sKey = m[1] .. "type" .. n, m[1] .. "spell" .. n
+				local bind = db.enabled and db.binds[m[1] .. n]
+				pcall(function()
+					f.afoCCOrig = f.afoCCOrig or {}
+					local orig = f.afoCCOrig
+					if orig[tKey] == nil then orig[tKey] = f:GetAttribute(tKey) or false end
+					if orig[sKey] == nil then orig[sKey] = f:GetAttribute(sKey) or false end
+					if bind and bind.name then
+						f:SetAttribute(tKey, "spell")
+						f:SetAttribute(sKey, bind.name)
+					else
+						f:SetAttribute(tKey, orig[tKey] or nil)
+						f:SetAttribute(sKey, orig[sKey] or nil)
+					end
+				end)
 			end
 		end
 	end
@@ -1244,15 +1248,12 @@ function Cure.Refresh()
 	ccWin.toggleText:SetText(db.enabled and "Attive" or "Spente (i riquadri funzionano come sempre)")
 	for _, cell in ipairs(ccCells) do
 		local bind = db.binds[cell.key]
-		if cell.locked then
-			cell.icon:SetTexture(nil)
-			cell.label:SetText("Seleziona")
-		elseif bind then
+		if bind then
 			cell.icon:SetTexture(bind.icon or 134400)
 			cell.label:SetText(bind.name)
 		else
 			cell.icon:SetTexture(nil)
-			cell.label:SetText(cell.key == "2" and "Menu" or "")
+			cell.label:SetText(cell.key == "1" and "|cff8c8c8cBersaglio|r" or cell.key == "2" and "|cff8c8c8cMenu|r" or "")
 		end
 		cell:SetAlpha(db.enabled and 1 or 0.45)
 	end
@@ -1327,7 +1328,6 @@ local function buildCure()
 			cell:SetSize(CW, CH)
 			cell:SetPoint("TOPLEFT", LW + (c - 1) * (CW + 6) + 10, -y)
 			cell.key = mod[1] .. b[1]
-			cell.locked = mod[1] == "" and b[1] == 1
 			local bg = cell:CreateTexture(nil, "BACKGROUND")
 			bg:SetAllPoints()
 			bg:SetColorTexture(0, 0, 0, 0.35)
@@ -1342,7 +1342,7 @@ local function buildCure()
 			cell.label:SetPoint("BOTTOMRIGHT", -3, 4)
 			cell.label:SetWordWrap(false)
 			cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-			if not cell.locked then
+			do
 				cell:SetScript("OnReceiveDrag", cellDrop)
 				cell:SetScript("OnClick", function(self, button)
 					if InCombatLockdown() then ns.Print("le cure al click si cambiano fuori dal combattimento.") return end
@@ -1358,9 +1358,12 @@ local function buildCure()
 				local combo = (mod[1] == "" and "" or mod[2] .. " + ") .. "click " .. b[2]:lower()
 				GameTooltip:AddLine(combo, 1, 1, 1)
 				local bind = ccDB().binds[self.key]
-				if self.locked then GameTooltip:AddLine("Seleziona il compagno (fisso).", 0.8, 0.8, 0.8)
-				elseif bind then GameTooltip:AddLine(bind.name, 0.4, 0.9, 0.4) GameTooltip:AddLine("Tasto destro: svuota", 0.7, 0.7, 0.7)
-				else GameTooltip:AddLine("Trascina qui una spell", 0.7, 0.7, 0.7) end
+				if bind then GameTooltip:AddLine(bind.name, 0.4, 0.9, 0.4) GameTooltip:AddLine("Tasto destro: svuota", 0.7, 0.7, 0.7)
+				else
+					if self.key == "1" then GameTooltip:AddLine("Ora: prende il compagno come bersaglio.", 0.8, 0.8, 0.8)
+					elseif self.key == "2" then GameTooltip:AddLine("Ora: apre il menu del compagno.", 0.8, 0.8, 0.8) end
+					GameTooltip:AddLine("Trascina qui una spell", 0.7, 0.7, 0.7)
+				end
 				GameTooltip:Show()
 			end)
 			cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
