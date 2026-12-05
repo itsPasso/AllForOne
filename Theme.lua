@@ -63,7 +63,15 @@ ns.OnInit(function()
 		if t then for i = 1, 4 do t[i] = c[i] end else Theme.colors[key] = c end
 	end
 	Theme.style = name
-	if name == "oro" then Theme.bevelLight = { 1, 0.8, 0.42 } end
+	if name == "oro" then
+		Theme.bevelLight = { 1, 0.8, 0.42 }
+		-- Contorno degli esagoni (spell, aure): bronzo invece di grigio-viola.
+		local n = Theme.iconNeutral
+		if n then n[1], n[2], n[3] = 0.6, 0.48, 0.28 end
+		-- Il carattere del gioco (Friz Quadrata) ovunque, come nell'originale.
+		Theme.font, Theme.fontBold, Theme.fontHeavy, Theme.fontTitle =
+			Theme.gameFont, Theme.gameFont, Theme.gameFont, Theme.gameFont
+	end
 end)
 
 ns.Command("tema", "viola oppure oro: colori dell'interfaccia (poi /reload)", function(arg)
@@ -101,6 +109,63 @@ function Theme.TitleFont(fs, size)
 	if fs:SetFont(Theme.fontTitle, size or 13, "") == false then fs:SetFont(Theme.fontBold, size or 13, "") end
 	fs:SetShadowOffset(1, -1)
 	fs:SetShadowColor(0, 0, 0, 0.9)
+	-- Tema oro: titoli gialli come GameFontNormal.
+	if Theme.style == "oro" then
+		local h = Theme.colors.header
+		fs:SetTextColor(h[1], h[2], h[3])
+	end
+end
+
+-- Cornici originali di WoW (file del gioco, non copiati): un figlio con il
+-- solo bordo, allo stesso livello del pannello, così il contenuto resta sopra.
+local WOW_EDGES = {
+	tooltip = { file = "Interface\\Tooltips\\UI-Tooltip-Border", size = 14, out = 3, color = { 0.86, 0.72, 0.44 } },
+	dialog  = { file = "Interface\\DialogFrame\\UI-DialogBox-Border", size = 24, out = 5 },
+}
+function Theme.WowEdge(frame, kind)
+	if frame.afoEdge then return true end
+	if not BackdropTemplateMixin then return false end
+	local e = WOW_EDGES[kind or "tooltip"]
+	local ok, f = pcall(CreateFrame, "Frame", nil, frame, "BackdropTemplate")
+	if not ok or not f then return false end
+	f:SetPoint("TOPLEFT", -e.out, e.out)
+	f:SetPoint("BOTTOMRIGHT", e.out, -e.out)
+	f:SetFrameLevel(frame:GetFrameLevel())
+	f:SetBackdrop({ edgeFile = e.file, edgeSize = e.size })
+	local c = e.color or { 1, 1, 1 }
+	f:SetBackdropBorderColor(c[1], c[2], c[3], 1)
+	f:EnableMouse(false)
+	frame.afoEdge = f
+	return true
+end
+
+-- Pulsante rosso con bordo d'oro, quello delle finestre del gioco.
+function Theme.WowButton(b, bg, text)
+	if Theme.style ~= "oro" or not b.SetNormalTexture then return end
+	local function set(method, file, blend)
+		local ok = pcall(b[method], b, file)
+		local t = ok and b["Get" .. method:sub(4)] and b["Get" .. method:sub(4)](b)
+		if t then
+			t:SetTexCoord(0, 0.625, 0, 0.6875)
+			t:ClearAllPoints()
+			t:SetAllPoints()
+			if blend then t:SetBlendMode(blend) end
+		end
+		return t
+	end
+	if not set("SetNormalTexture", "Interface\\Buttons\\UI-Panel-Button-Up") then return end
+	set("SetPushedTexture", "Interface\\Buttons\\UI-Panel-Button-Down")
+	set("SetHighlightTexture", "Interface\\Buttons\\UI-Panel-Button-Highlight", "ADD")
+	if bg then bg:Hide() end
+	-- Via il nostro bordo sottile: il pulsante ha già il suo.
+	for _, r in ipairs({ b:GetRegions() }) do
+		if r.afoOwn and r ~= bg and r:GetObjectType() == "Texture" then r:Hide() end
+	end
+	if text then
+		local h = Theme.colors.header
+		text:SetTextColor(h[1], h[2], h[3])
+	end
+	if b.GetHeight and b:GetHeight() < 22 then b:SetHeight(22) end
 end
 
 -- Bordo "incassato": linea scura esterna e linea chiara interna, come un
@@ -170,7 +235,7 @@ function Theme.Panel(frame, color)
 	if not ok then bg:SetColorTexture(c[1], c[2], c[3], c[4]) end
 	bg:SetAllPoints()
 	Theme.Grain(frame, "BACKGROUND", -7, 0.6)
-	Theme.Bevel(frame, 0.08)
+	if not (Theme.style == "oro" and Theme.WowEdge(frame, "tooltip")) then Theme.Bevel(frame, 0.08) end
 	frame.bg = bg
 	return frame
 end
@@ -293,7 +358,7 @@ function Theme.Window(frame, titleHeight)
 		sep:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT")
 		sep:SetHeight(1)
 	end
-	if not sliced then Theme.Bevel(frame, 0.08) end
+	if not (Theme.style == "oro" and Theme.WowEdge(frame, "dialog")) then Theme.Bevel(frame, 0.08) end
 	Theme.Grain(frame, "BACKGROUND", -5, 0.9)
 	Theme.Shadow(frame)
 	return frame

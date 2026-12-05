@@ -521,6 +521,7 @@ local function smallButton(parent, text, w, onClick, tip)
 	end)
 	b:SetScript("OnLeave", function() bg:SetColorTexture(c[1], c[2], c[3], 0.95) GameTooltip:Hide() end)
 	b:SetScript("OnClick", onClick)
+	Theme.WowButton(b, bg, t)
 	return b
 end
 

@@ -364,6 +364,7 @@ local function textButton(parent, label, onClick, tip)
 		bg:SetVertexColor(c[1], c[2], c[3], c[4])
 		GameTooltip:Hide()
 	end)
+	Theme.WowButton(b, bg, t)
 	return b
 end
 

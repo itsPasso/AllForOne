@@ -64,7 +64,9 @@ function XP.Update()
 		local rested = (GetXPExhaustion and GetXPExhaustion()) or 0
 		frame.bar:SetMinMaxValues(0, xpMax)
 		frame.bar:SetValue(xp)
-		frame.bar:SetStatusBarColor(0.42, 0.28, 0.78)
+		-- Tema oro: il blu della barra XP originale di WoW.
+		if Theme.style == "oro" then frame.bar:SetStatusBarColor(0.0, 0.39, 0.88)
+		else frame.bar:SetStatusBarColor(0.42, 0.28, 0.78) end
 		frame.rested:SetMinMaxValues(0, xpMax)
 		frame.rested:SetValue(math.min(xpMax, xp + rested))
 		frame.rested:Show()
