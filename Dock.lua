@@ -285,8 +285,11 @@ local function putIn(frame, f, point)
 	blizzIn[frame] = { f, point }
 	applying = true
 	pcall(function()
-		frame:ClearAllPoints()
-		frame:SetPoint(point, f, point, 0, 0)
+		-- I totem hanno SetPoint "bloccato" (vedi placeTotems): usiamo l'originale.
+		local clear = frame.afoClearAllPoints or frame.ClearAllPoints
+		local setPoint = frame.afoSetPoint or frame.SetPoint
+		clear(frame)
+		setPoint(frame, point, f, point, 0, 0)
 	end)
 	applying = false
 	if not frame.afoConsoleHook then
@@ -324,13 +327,28 @@ local function placeTotems(fallback)
 		if f.SetUserPlaced then f:SetUserPlaced(true) end
 	end)
 	putIn(f, holders.Totem, "BOTTOMLEFT")
+	-- In combattimento il gioco la sposta in basso e la ingrandisce (nuovo
+	-- genitore o nuova scala), e lì non possiamo rimetterla a posto. Come fa
+	-- Bartender: messa al suo posto, posizione, genitore e scala non si
+	-- cambiano più (noi usiamo le funzioni originali, salvate qui).
+	if not f.afoTotemLocked and not InCombatLockdown() then
+		pcall(function()
+			f.afoSetPoint, f.afoClearAllPoints = f.SetPoint, f.ClearAllPoints
+			local noop = function() end
+			f.SetPoint, f.ClearAllPoints, f.SetParent, f.SetScale, f.SetAllPoints = noop, noop, noop, noop, noop
+			f.afoTotemLocked = true
+		end)
+		putIn(f, holders.Totem, "BOTTOMLEFT")
+	end
 end
 ns.Command("totemdiag", "dove sono le barre dei totem (sciamano)", function()
 	for _, name in ipairs(TOTEM_FRAMES) do
 		local f = _G[name]
 		if f and type(f) == "table" and f.GetPoint then
 			local ok, p, rel, rp, x, y = pcall(f.GetPoint, f, 1)
-			ns.Print(name .. ": " .. (f:IsShown() and "visibile" or "nascosta") .. ", " .. tostring(p) .. " su " .. tostring(rel and rel.GetName and rel:GetName() or rel) .. " " .. tostring(x) .. "," .. tostring(y))
+			ns.Print(name .. ": " .. (f:IsShown() and "visibile" or "nascosta") .. ", " .. tostring(p) .. " su " .. tostring(rel and rel.GetName and rel:GetName() or rel) .. " " .. tostring(x) .. "," .. tostring(y)
+				.. ", scala " .. string.format("%.2f", f:GetEffectiveScale()) .. ", genitore " .. tostring(f:GetParent() and f:GetParent():GetName())
+				.. (f.afoTotemLocked and ", bloccata" or ""))
 		else
 			ns.Print(name .. ": non esiste")
 		end
