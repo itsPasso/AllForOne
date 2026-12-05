@@ -614,6 +614,20 @@ local function createFrame(def)
 		f.power = power
 	end
 
+	-- Tema oro: vita e risorsa in un unico riquadro con il bordo dorato
+	-- dell'interfaccia, barre piatte.
+	if Theme.style == "oro" then
+		local box = CreateFrame("Frame", nil, f)
+		box:SetPoint("TOPLEFT", health, "TOPLEFT", -3, 3)
+		box:SetPoint("BOTTOMRIGHT", f.power or health, "BOTTOMRIGHT", 3, -3)
+		box:SetFrameLevel(math.max(health:GetFrameLevel() - 1, 0))
+		local bg = box:CreateTexture(nil, "BACKGROUND", nil, -8)
+		bg:SetColorTexture(0.05, 0.04, 0.03, 0.85)
+		bg:SetAllPoints()
+		Theme.WowEdge(box)
+		f.afoBox = box
+	end
+
 	local overlay = CreateFrame("Frame", nil, f)
 	overlay:SetAllPoints(health)
 	overlay:SetFrameLevel(health:GetFrameLevel() + 2)
@@ -658,20 +672,25 @@ local function createFrame(def)
 		if side == "right" then p:SetPoint("RIGHT", f, "RIGHT", 6, 0)
 		else p:SetPoint("LEFT", f, "LEFT", -6, 0) end
 		-- Ombra morbida dietro l'esagono: lo stacca dalle barre.
+		-- Tema oro: ritratto rotondo con anello dorato sottile, niente esagono.
+		local oro = Theme.style == "oro"
+		local FILL = oro and "Circle.tga" or "HexFill.tga"
+		local RING = oro and "CircleRing.tga" or "HexRing.tga"
 		local shadow = p:CreateTexture(nil, "BACKGROUND", nil, -2)
-		shadow:SetTexture(MEDIA .. "HexFill.tga")
-		shadow:SetVertexColor(0, 0, 0, 0.55)
-		shadow:SetPoint("TOPLEFT", -3, 3)
-		shadow:SetPoint("BOTTOMRIGHT", 3, -3)
+		shadow:SetTexture(MEDIA .. FILL)
+		shadow:SetVertexColor(0, 0, 0, oro and 0.35 or 0.55)
+		shadow:SetPoint("TOPLEFT", oro and -1 or -3, oro and 1 or 3)
+		shadow:SetPoint("BOTTOMRIGHT", oro and 1 or 3, oro and -1 or -3)
 		local back = p:CreateTexture(nil, "BACKGROUND")
-		back:SetTexture(MEDIA .. "HexFill.tga")
-		back:SetVertexColor(0.11, 0.1, 0.15, 1)
+		back:SetTexture(MEDIA .. FILL)
+		if oro then back:SetVertexColor(0.09, 0.07, 0.05, 1) else back:SetVertexColor(0.11, 0.1, 0.15, 1) end
 		back:SetAllPoints()
 		p.tex = p:CreateTexture(nil, "ARTWORK")
-		p.tex:SetPoint("TOPLEFT", 7, -7)
-		p.tex:SetPoint("BOTTOMRIGHT", -7, 7)
+		local ti = oro and 3 or 7
+		p.tex:SetPoint("TOPLEFT", ti, -ti)
+		p.tex:SetPoint("BOTTOMRIGHT", -ti, ti)
 		p.ring = p:CreateTexture(nil, "OVERLAY")
-		p.ring:SetTexture(MEDIA .. "HexRing.tga")
+		p.ring:SetTexture(MEDIA .. RING)
 		p.ring:SetAllPoints()
 		-- Livello in un esagono piccolo, in basso verso le barre.
 		local badge = CreateFrame("Frame", nil, p)
@@ -679,11 +698,11 @@ local function createFrame(def)
 		badge:SetFrameLevel(p:GetFrameLevel() + 2)
 		badge:SetPoint("CENTER", p, "BOTTOM", side == "right" and -P * 0.3 or P * 0.3, 4)
 		local bb = badge:CreateTexture(nil, "BACKGROUND")
-		bb:SetTexture(MEDIA .. "HexFill.tga")
-		bb:SetVertexColor(0.14, 0.12, 0.2, 1)
+		bb:SetTexture(MEDIA .. FILL)
+		if oro then bb:SetVertexColor(0.09, 0.07, 0.05, 1) else bb:SetVertexColor(0.14, 0.12, 0.2, 1) end
 		bb:SetAllPoints()
 		local br = badge:CreateTexture(nil, "BORDER")
-		br:SetTexture(MEDIA .. "HexRing.tga")
+		br:SetTexture(MEDIA .. RING)
 		local acc = Theme.colors.accent
 		br:SetVertexColor(acc[1], acc[2], acc[3], 1)
 		br:SetAllPoints()
@@ -1104,6 +1123,12 @@ end
 function Arcs.Build()
 	if ns.db.variant ~= "B" or arcs.L then return end
 	if InCombatLockdown() then ns.AfterCombat(Arcs.Build) return end
+	-- Tema oro: archi piatti, senza la sfumatura a rilievo.
+	if Theme.style == "oro" then
+		ARC_TEX.L = Theme.media .. "ArcLFlat.tga"
+		ARC_TEX.R = Theme.media .. "ArcRFlat.tga"
+		ARC_TEX.P = Theme.media .. "BarSlantFlat.tga"
+	end
 	local L = buildArc("L", "player")
 	local R = buildArc("R", "target")
 	ns.RestorePoint(L, ns.db.uf.points.ArcL, { "RIGHT", UIParent, "CENTER", -150, -40 })

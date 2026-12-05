@@ -412,7 +412,8 @@ local function shape(owner, layer, sub)
 	s.l = owner:CreateTexture(nil, layer, nil, sub)
 	s.l:SetTexture(MEDIA_BAR .. "BarCapL.tga")
 	s.m = owner:CreateTexture(nil, layer, nil, sub)
-	s.m:SetTexture(MEDIA_BAR .. "BarFill.tga")
+	-- Tema oro: riempimento piatto, senza la sfumatura a rilievo.
+	s.m:SetTexture(Theme.style == "oro" and Theme.white or (MEDIA_BAR .. "BarFill.tga"))
 	s.r = owner:CreateTexture(nil, layer, nil, sub)
 	s.r:SetTexture(MEDIA_BAR .. "BarCapR.tga")
 	return s
