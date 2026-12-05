@@ -313,33 +313,36 @@ local function totemFrame()
 		if f and type(f) == "table" and f.SetPoint then return f, name end
 	end
 end
+-- Barre di totem, famiglio (warlock, cacciatore, mago, DK...) e posture:
+-- in combattimento il gioco le sposta e le ingrandisce (nuovo genitore o
+-- nuova scala), e lì non possiamo rimetterle a posto. Come fa Bartender:
+-- messe al loro posto, posizione, genitore e scala non si cambiano più
+-- (noi usiamo le funzioni originali, salvate qui).
+local function lockInPlace(f, into, point)
+	if not f then return end
+	pcall(function()
+		f.ignoreFramePositionManager = true
+		if f.SetMovable then f:SetMovable(true) end
+		if f.SetUserPlaced then f:SetUserPlaced(true) end
+	end)
+	putIn(f, into, point)
+	if f.afoTotemLocked or InCombatLockdown() then return end
+	pcall(function()
+		f.afoSetPoint, f.afoClearAllPoints = f.SetPoint, f.ClearAllPoints
+		local noop = function() end
+		f.SetPoint, f.ClearAllPoints, f.SetParent, f.SetScale, f.SetAllPoints = noop, noop, noop, noop, noop
+		f.afoTotemLocked = true
+	end)
+	putIn(f, into, point)
+end
+
 local function placeTotems(fallback)
 	local f = totemFrame()
 	if not f then return end
 	local w = math.max(120, (f.GetWidth and f:GetWidth()) or 200)
 	holder("Totem", "Totem", w, 40)
 	placeHolder("Totem", fallback)
-	-- Il gioco riposiziona i totem quando entri in combattimento: segnandoli
-	-- come "messi dal giocatore" la maggior parte dei suoi riordini li salta.
-	pcall(function()
-		f.ignoreFramePositionManager = true
-		if f.SetMovable then f:SetMovable(true) end
-		if f.SetUserPlaced then f:SetUserPlaced(true) end
-	end)
-	putIn(f, holders.Totem, "BOTTOMLEFT")
-	-- In combattimento il gioco la sposta in basso e la ingrandisce (nuovo
-	-- genitore o nuova scala), e lì non possiamo rimetterla a posto. Come fa
-	-- Bartender: messa al suo posto, posizione, genitore e scala non si
-	-- cambiano più (noi usiamo le funzioni originali, salvate qui).
-	if not f.afoTotemLocked and not InCombatLockdown() then
-		pcall(function()
-			f.afoSetPoint, f.afoClearAllPoints = f.SetPoint, f.ClearAllPoints
-			local noop = function() end
-			f.SetPoint, f.ClearAllPoints, f.SetParent, f.SetScale, f.SetAllPoints = noop, noop, noop, noop, noop
-			f.afoTotemLocked = true
-		end)
-		putIn(f, holders.Totem, "BOTTOMLEFT")
-	end
+	lockInPlace(f, holders.Totem, "BOTTOMLEFT")
 end
 ns.Command("totemdiag", "dove sono le barre dei totem (sciamano)", function()
 	for _, name in ipairs(TOTEM_FRAMES) do
@@ -419,8 +422,8 @@ function Console.Apply(full)
 	-- Buff e debuff in basso a sinistra, accanto alla barra del famiglio.
 	placeHolder("Buffs", { "BOTTOMRIGHT", UIParent, "BOTTOM", -(m.inner + m.groupW) - 10, m.top + 4 })
 	placeHolder("Debuffs", { "BOTTOMRIGHT", UIParent, "BOTTOM", -(m.inner + m.groupW) - 10, m.top + 4 + 46 })
-	putIn(PetActionBar, holders.Pet, "BOTTOMLEFT")
-	putIn(StanceBar, holders.Stance, "BOTTOMRIGHT")
+	lockInPlace(PetActionBar, holders.Pet, "BOTTOMLEFT")
+	lockInPlace(StanceBar, holders.Stance, "BOTTOMRIGHT")
 	putIn(BuffFrame, holders.Buffs, "TOPRIGHT")
 	placeTotems({ "BOTTOMLEFT", UIParent, "BOTTOM", -(m.inner + m.groupW), m.top + 4 })
 	putIn(DebuffFrame, holders.Debuffs, "TOPRIGHT")
@@ -583,8 +586,8 @@ function Console.ApplyB(full)
 	placeHolder("Debuffs", { "TOPRIGHT", UIParent, "TOPRIGHT", -(MAP_B + 24), -(TOPBAR_B + 52) })
 	placeHolder("Pet", { "BOTTOMLEFT", UIParent, "BOTTOM", -(m.groupW + m.gap), m.top + 4 })
 	placeHolder("Stance", { "BOTTOMRIGHT", UIParent, "BOTTOM", m.groupW + m.gap, m.top + 4 })
-	putIn(PetActionBar, holders.Pet, "BOTTOMLEFT")
-	putIn(StanceBar, holders.Stance, "BOTTOMRIGHT")
+	lockInPlace(PetActionBar, holders.Pet, "BOTTOMLEFT")
+	lockInPlace(StanceBar, holders.Stance, "BOTTOMRIGHT")
 	putIn(BuffFrame, holders.Buffs, "TOPRIGHT")
 	placeTotems({ "BOTTOMLEFT", UIParent, "BOTTOM", -(m.groupW + m.gap), m.top + 4 })
 	putIn(DebuffFrame, holders.Debuffs, "TOPRIGHT")
