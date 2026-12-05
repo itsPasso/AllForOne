@@ -903,7 +903,7 @@ local function build()
 
 	collapseButton = CreateFrame("Button", nil, header)
 	collapseButton:SetSize(20, 20)
-	collapseButton:SetPoint("RIGHT", -4, 0)
+	collapseButton:SetPoint("RIGHT", -(PAD - 4), 0)
 	collapseButton.text = Theme.Text(collapseButton, 16, Theme.colors.muted)
 	collapseButton.text:SetPoint("CENTER", 0, 1)
 	collapseButton:SetScript("OnClick", function()
@@ -1318,7 +1318,7 @@ do
 
 		collapse = CreateFrame("Button", nil, header)
 		collapse:SetSize(20, 20)
-		collapse:SetPoint("RIGHT", -4, 0)
+		collapse:SetPoint("RIGHT", -(PAD - 4), 0)
 		collapse.text = Theme.Text(collapse, 16, Theme.colors.muted)
 		collapse.text:SetPoint("CENTER", 0, 1)
 		collapse:SetScript("OnClick", function()

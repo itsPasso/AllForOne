@@ -256,7 +256,7 @@ function Info.Update()
 	local cfg = ns.db.info
 	local vertical = cfg.vertical
 	local used = 0
-	local x, y, maxW = PAD_X, -5, 0
+	local x, y, maxW = PAD_X, -4, 0
 	local wrap = (not vertical) and not cfg.fullWidth and cfg.wrapWidth
 	local rows = 1
 	for _, item in ipairs(ITEMS) do
@@ -302,9 +302,9 @@ function Info.Update()
 		end
 		panel:SetSize(W, ROW_H + 8)
 	elseif wrap then
-		panel:SetSize(wrap, rows * ROW_H + 10)
+		panel:SetSize(wrap, rows * ROW_H + 8)
 	else
-		panel:SetSize(math.max(x - GAP + PAD_X, 80), ROW_H + 10)
+		panel:SetSize(math.max(x - GAP + PAD_X, 80), ROW_H + 8)
 	end
 end
 

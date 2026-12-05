@@ -116,14 +116,12 @@ function Theme.TitleFont(fs, size)
 	end
 end
 
--- Cornici originali di WoW (file del gioco, non copiati): un figlio con il
--- solo bordo, allo stesso livello del pannello, così il contenuto resta sopra.
-local WOW_EDGES = {
-	tooltip = { file = "Interface\\Tooltips\\UI-Tooltip-Border", size = 14, out = 3, color = { 0.86, 0.72, 0.44 } },
-	dialog  = { file = "Interface\\DialogFrame\\UI-DialogBox-Border", size = 24, out = 5 },
-}
--- Cornice di metallo brunito delle finestre moderne di Blizzard (la stessa
--- del riquadro Party): a 9 parti, si adatta a ogni misura.
+-- Due soli stili, sempre uguali qualunque sia la misura:
+--  * finestre con titolo (opzioni, borse, dettagli quest...): la cornice di
+--    metallo delle finestre di Blizzard, la stessa del riquadro Party;
+--  * tutti gli altri pannelli (tracker, navigatore, barra in alto, chat,
+--    menu): un bordo dorato fisso di 3 pixel, nero fuori, oro, ombra dentro.
+--    Non si scala e non sfora mai, va bene da 20 pixel in su.
 local function metalEdge(frame, layout)
 	if not (NineSliceUtil and NineSliceUtil.ApplyLayoutByName) then return false end
 	local ok, f = pcall(CreateFrame, "Frame", nil, frame, "NineSlicePanelTemplate")
@@ -133,95 +131,43 @@ local function metalEdge(frame, layout)
 	local applied = pcall(NineSliceUtil.ApplyLayoutByName, f, layout)
 	if not applied then f:Hide() return false end
 	f:EnableMouse(false)
-	-- Gli angoli hanno la misura fissa del loro atlas: su un riquadro più basso
-	-- del doppio dell'angolo si sovrappongono e sforano fuori dal bordo.
-	-- In quel caso rimpiccioliamo la cornice quanto basta; se dovrebbe
-	-- diventare troppo piccola (barre basse, caselle di testo) usiamo invece
-	-- un filo dorato sottile, che sta bene a qualsiasi altezza.
-	local corner = f.TopLeftCorner
-	-- Misura dell'angolo: dall'atlas (la texture appena creata può dire 0).
-	local function cornerSize()
-		local cw, ch = corner:GetSize()
-		if cw and ch and cw > 0 and ch > 0 then return cw, ch end
-		local at = corner.GetAtlas and corner:GetAtlas()
-		local info = at and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(at)
-		if info and info.width and info.width > 0 then return info.width, info.height end
-	end
-	if corner then
-		local lines
-		local function showLines(on)
-			if on and not lines then
-				lines = {}
-				local function edge(p1, p2, w, h, r, g, b, a)
-					local t = frame:CreateTexture(nil, "BORDER", nil, 7)
-					t.afoOwn = true
-					t:SetColorTexture(r, g, b, a)
-					t:SetPoint(p1)
-					t:SetPoint(p2)
-					if w then t:SetWidth(w) end
-					if h then t:SetHeight(h) end
-					lines[#lines + 1] = t
-				end
-				local r, g, b = 0.72, 0.58, 0.32
-				edge("TOPLEFT", "TOPRIGHT", nil, 1, r, g, b, 0.9)
-				edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1, r, g, b, 0.9)
-				edge("TOPLEFT", "BOTTOMLEFT", 1, nil, r, g, b, 0.9)
-				edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil, r, g, b, 0.9)
-			end
-			if lines then for _, t in ipairs(lines) do t:SetShown(on) end end
+	frame.afoEdge = f
+	return true
+end
+
+Theme.EDGE = 3 -- spessore del bordo dorato: il contenuto va tenuto dentro
+
+local function goldEdge(frame)
+	local f = CreateFrame("Frame", nil, frame)
+	f:SetAllPoints()
+	f:SetFrameLevel(frame:GetFrameLevel())
+	f:EnableMouse(false)
+	local function ring(inset, r, g, b, a)
+		local function edge(p1, p2, x1, y1, x2, y2, w, h)
+			local t = f:CreateTexture(nil, "BORDER", nil, 7)
+			t:SetColorTexture(r, g, b, a)
+			t:SetPoint(p1, f, p1, x1, y1)
+			t:SetPoint(p2, f, p2, x2, y2)
+			if w then t:SetWidth(w) end
+			if h then t:SetHeight(h) end
 		end
-		local function fit()
-			local w, h = frame:GetSize()
-			if not (w and h) or w <= 0 or h <= 0 then return end
-			local cw, ch = cornerSize()
-			local sc = (cw and ch) and math.min(1, (h - 2) / (2 * ch), (w - 2) / (2 * cw)) or 1
-			if sc < 0.45 or h < 34 then
-				f:Hide()
-				showLines(true)
-				return
-			end
-			showLines(false)
-			f:Show()
-			if math.abs(f:GetScale() - sc) > 0.01 then f:SetScale(sc) end
-		end
-		fit()
-		frame:HookScript("OnSizeChanged", fit)
-		frame:HookScript("OnShow", fit)
-		-- OnSizeChanged non sempre arriva sui pannelli che cambiano altezza
-		-- dopo la creazione (tracker, reagenti): ricalcoliamo anche lì.
-		hooksecurefunc(frame, "SetHeight", fit)
-		hooksecurefunc(frame, "SetSize", fit)
-		hooksecurefunc(frame, "SetWidth", fit)
-		if C_Timer then C_Timer.After(0, fit) end
+		local i = inset
+		edge("TOPLEFT", "TOPRIGHT", i, -i, -i, -i, nil, 1)
+		edge("BOTTOMLEFT", "BOTTOMRIGHT", i, i, -i, i, nil, 1)
+		edge("TOPLEFT", "BOTTOMLEFT", i, -i - 1, i, i + 1, 1, nil)
+		edge("TOPRIGHT", "BOTTOMRIGHT", -i, -i - 1, -i, i + 1, 1, nil)
 	end
+	ring(0, 0, 0, 0, 0.85)
+	ring(1, 0.78, 0.62, 0.32, 1)
+	ring(2, 0.22, 0.16, 0.07, 0.9)
 	frame.afoEdge = f
 	return true
 end
 
 function Theme.WowEdge(frame, kind)
 	if frame.afoEdge then return true end
-	-- metal: cornice spessa delle finestre; thin: quella sottile dei pannelli
-	-- semplici, senza barra del titolo (adatta ai riquadri piccoli).
-	if kind == "metal" then
-		if metalEdge(frame, "ButtonFrameTemplateNoPortrait") then return true end
-		kind = "dialog"
-	elseif kind == "thin" then
-		if metalEdge(frame, "SimplePanelTemplate") then return true end
-		kind = "tooltip"
-	end
-	if not BackdropTemplateMixin then return false end
-	local e = WOW_EDGES[kind or "tooltip"]
-	local ok, f = pcall(CreateFrame, "Frame", nil, frame, "BackdropTemplate")
-	if not ok or not f then return false end
-	f:SetPoint("TOPLEFT", -e.out, e.out)
-	f:SetPoint("BOTTOMRIGHT", e.out, -e.out)
-	f:SetFrameLevel(frame:GetFrameLevel())
-	f:SetBackdrop({ edgeFile = e.file, edgeSize = e.size })
-	local c = e.color or { 1, 1, 1 }
-	f:SetBackdropBorderColor(c[1], c[2], c[3], 1)
-	f:EnableMouse(false)
-	frame.afoEdge = f
-	return true
+	if kind == "metal" and metalEdge(frame, "ButtonFrameTemplateNoPortrait") then return true end
+	return goldEdge(frame)
 end
 
 -- Intestazione delle sezioni (Missioni, Reagenti): sotto il titolo la riga
@@ -233,8 +179,8 @@ function Theme.WowHeader(header)
 	t.afoOwn = true
 	local ok, res = pcall(t.SetTexture, t, "Interface\\Common\\UI-TooltipDivider-Transparent")
 	if not ok or res == false then t:Hide() header.afoWowHeader = false return false end
-	t:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 6, -3)
-	t:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -6, -3)
+	t:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 8, -3)
+	t:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -8, -3)
 	t:SetHeight(8)
 	header.afoWowHeader = true
 	return true
