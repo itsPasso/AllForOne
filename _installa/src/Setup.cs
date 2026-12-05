@@ -8,6 +8,7 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Security;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -560,18 +561,30 @@ namespace AllForOneSetup
 			Log("3/4  Aggiornamento automatico");
 			if (auto)
 			{
-				string ps =
-					"$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + updScript.Replace("'", "''") + "\"';" +
-					"$t = @((New-ScheduledTaskTrigger -AtLogOn -User \"$env:USERDOMAIN\\$env:USERNAME\"), (New-ScheduledTaskTrigger -Daily -At '18:00'));" +
-					"$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries;" +
-					"Register-ScheduledTask -TaskName '" + TaskName + "' -Action $a -Trigger $t -Settings $s -Description 'Aggiorna gli add-on di WoW Forever usati da All For One' -Force | Out-Null";
-				string enc = Convert.ToBase64String(Encoding.Unicode.GetBytes(ps));
-				int code = RunPowerShell("-NoProfile -ExecutionPolicy Bypass -EncodedCommand " + enc, false);
+				// Registrata con schtasks e un file XML leggibile, senza comandi codificati.
+				string user = Environment.UserDomainName + "\\" + Environment.UserName;
+				string args = "--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + updScript + "\"";
+				string xml =
+					"<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+					"<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
+					"  <RegistrationInfo><Description>Aggiorna gli add-on di WoW Forever usati da All For One</Description></RegistrationInfo>\r\n" +
+					"  <Triggers>\r\n" +
+					"    <LogonTrigger><Enabled>true</Enabled><UserId>" + SecurityElement.Escape(user) + "</UserId></LogonTrigger>\r\n" +
+					"    <CalendarTrigger><StartBoundary>2026-01-01T18:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>\r\n" +
+					"  </Triggers>\r\n" +
+					"  <Principals><Principal id=\"Author\"><UserId>" + SecurityElement.Escape(user) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n" +
+					"  <Settings><StartWhenAvailable>true</StartWhenAvailable><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT1H</ExecutionTimeLimit><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy></Settings>\r\n" +
+					"  <Actions Context=\"Author\"><Exec><Command>conhost.exe</Command><Arguments>" + SecurityElement.Escape(args) + "</Arguments></Exec></Actions>\r\n" +
+					"</Task>\r\n";
+				string xmlFile = Path.Combine(upd, "operazione.xml");
+				File.WriteAllText(xmlFile, xml, Encoding.Unicode);
+				int code = RunProgram("schtasks.exe", "/Create /TN \"" + TaskName + "\" /XML \"" + xmlFile + "\" /F");
+				try { File.Delete(xmlFile); } catch { }
 				Log(code == 0 ? "     attivo: all'accesso a Windows e ogni giorno alle 18" : "     non riuscito (puoi aggiornare rilanciando questo programma)");
 			}
 			else
 			{
-				RunPowerShell("-NoProfile -Command \"Unregister-ScheduledTask -TaskName '" + TaskName + "' -Confirm:$false -ErrorAction SilentlyContinue\"", false);
+				RunProgram("schtasks.exe", "/Delete /TN \"" + TaskName + "\" /F");
 				Log("     spento");
 			}
 
@@ -585,6 +598,22 @@ namespace AllForOneSetup
 			else Log("     saltato");
 			Log("");
 			Log("Fatto.");
+		}
+
+		static int RunProgram(string exe, string args)
+		{
+			var psi = new ProcessStartInfo(exe, args)
+			{
+				UseShellExecute = false, CreateNoWindow = true,
+				RedirectStandardOutput = true, RedirectStandardError = true
+			};
+			using (var p = Process.Start(psi))
+			{
+				p.StandardOutput.ReadToEnd();
+				p.StandardError.ReadToEnd();
+				p.WaitForExit();
+				return p.ExitCode;
+			}
 		}
 
 		int RunPowerShell(string args, bool showOutput)
