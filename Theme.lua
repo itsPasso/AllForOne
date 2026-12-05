@@ -31,6 +31,51 @@ Theme.colors = {
 	mana      = { 0.22, 0.46, 0.9, 1 },
 }
 
+-- Tema "oro" (prova, reversibile con /afo tema viola): più vicino al WoW
+-- originale. Bruni caldi quasi neri, bordi e accenti oro scuro, testo
+-- avorio caldo, fondi con la trama di pietra/marmo delle finestre del gioco.
+Theme.palettes = {
+	oro = {
+		bg        = { 0.075, 0.062, 0.045, 0.84 },
+		window    = { 0.095, 0.078, 0.056, 0.97 },
+		title     = { 0.22, 0.16, 0.07, 0.95 },
+		border    = { 1, 0.82, 0.42, 0.22 },
+		button    = { 0.3, 0.21, 0.09, 1 },
+		tabActive = { 0.48, 0.34, 0.12, 1 },
+		accent    = { 0.9, 0.7, 0.24, 1 },
+		text      = { 0.97, 0.93, 0.84, 1 },
+		muted     = { 0.74, 0.67, 0.54, 1 },
+		header    = { 1, 0.82, 0, 1 },
+	},
+}
+Theme.style = "viola"
+-- Bordo chiaro interno dei pannelli (bianco nel tema viola, oro nell'altro).
+Theme.bevelLight = { 1, 1, 1 }
+
+-- Le impostazioni arrivano prima che si costruiscano i pannelli: cambiamo i
+-- valori dentro le stesse tabelle, così anche chi le ha già in mano li vede.
+ns.OnInit(function()
+	local name = ns.db and ns.db.theme
+	local p = name and Theme.palettes[name]
+	if not p then return end
+	for key, c in pairs(p) do
+		local t = Theme.colors[key]
+		if t then for i = 1, 4 do t[i] = c[i] end else Theme.colors[key] = c end
+	end
+	Theme.style = name
+	if name == "oro" then Theme.bevelLight = { 1, 0.8, 0.42 } end
+end)
+
+ns.Command("tema", "viola oppure oro: colori dell'interfaccia (poi /reload)", function(arg)
+	arg = (arg or ""):lower()
+	if arg == "oro" or arg == "viola" then
+		ns.db.theme = (arg ~= "viola") and arg or nil
+		ns.Print("tema " .. arg .. " scelto: scrivi /reload per vederlo.")
+	else
+		ns.Print("tema attuale: " .. Theme.style .. ". Usa /afo tema oro oppure /afo tema viola.")
+	end
+end)
+
 Theme.gameFont = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 Theme.white = "Interface\\Buttons\\WHITE8X8"
 
@@ -81,7 +126,10 @@ function Theme.Bevel(frame, lightAlpha, layer)
 		return list
 	end
 	edges(0, 0, 0, 0, 0.85)
-	return edges(1, 1, 1, 1, lightAlpha or 0.1)
+	local l = Theme.bevelLight
+	-- Col tema oro il filo interno si vede di più, come le cornici del gioco.
+	local a = (lightAlpha or 0.1) * (Theme.style == "oro" and 3.5 or 1)
+	return edges(1, l[1], l[2], l[3], math.min(a, 0.6))
 end
 
 -- Colori delle risorse (mana, rabbia, energia...).
@@ -155,6 +203,19 @@ end
 function Theme.Grain(frame, layer, sub, alpha)
 	local g = frame:CreateTexture(nil, layer or "BACKGROUND", nil, sub or -5)
 	g.afoOwn = true
+	-- Tema oro: la trama di marmo scuro delle finestre di Blizzard (file del
+	-- gioco), tinta di bruno. Se non c'è, la nostra grana.
+	if Theme.style == "oro" then
+		local ok, res = pcall(g.SetTexture, g, "Interface\\FrameGeneral\\UI-Background-Marble", "REPEAT", "REPEAT")
+		if ok and res ~= false and g:GetTexture() then
+			g:SetHorizTile(true)
+			g:SetVertTile(true)
+			g:SetAllPoints(frame)
+			g:SetVertexColor(0.62, 0.5, 0.34)
+			g:SetAlpha(math.min(alpha or 1, 0.6) * 0.45)
+			return g
+		end
+	end
 	g:SetTexture(Theme.media .. "IconMask.tga", "REPEAT", "REPEAT")
 	g:SetHorizTile(true)
 	g:SetVertTile(true)

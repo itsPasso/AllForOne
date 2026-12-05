@@ -126,8 +126,8 @@ local function lighten(fs)
 	local lum = 0.3 * r + 0.59 * g + 0.11 * b
 	if lum < 0.4 then
 		fs:SetTextColor(0.74 + 0.26 * r, 0.74 + 0.26 * g, 0.74 + 0.26 * b, a or 1)
-	elseif r > 0.95 and g > 0.75 and g < 0.88 and b < 0.15 then
-		-- Oro classico di Blizzard: lavanda chiaro del tema.
+	elseif Theme.style ~= "oro" and r > 0.95 and g > 0.75 and g < 0.88 and b < 0.15 then
+		-- Oro classico di Blizzard: lavanda chiaro del tema (col tema oro resta oro).
 		fs:SetTextColor(0.86, 0.82, 0.96, a or 1)
 	end
 	-- Le ombre chiare (fatte per la pergamena) sul fondo scuro sembrano sbavate.
@@ -546,6 +546,8 @@ local TONE = { "CharacterStatsPane", "CharacterStatsPaneScrollBox", "PaperDollFr
 
 local function toneDown(frame, depth)
 	if not frame or depth > 5 then return end
+	-- Col tema oro le righe dorate di Blizzard stanno già bene.
+	if Theme.style == "oro" then return end
 	local m = Theme.colors.muted
 	for _, region in ipairs({ frame:GetRegions() }) do
 		local kind = region:GetObjectType()
@@ -1129,7 +1131,7 @@ ns.OnLogin(function()
 		for _, r in ipairs({ f:GetRegions() }) do
 			if r:GetObjectType() == "Texture" and not r.afoOwn then
 				pcall(r.SetDesaturated, r, true)
-				if r:GetDrawLayer() == "HIGHLIGHT" then r:SetVertexColor(0.68, 0.48, 1, 0.5)
+				if r:GetDrawLayer() == "HIGHLIGHT" then r:SetVertexColor(ns.Theme.colors.accent[1], ns.Theme.colors.accent[2], ns.Theme.colors.accent[3], 0.5)
 				else r:SetVertexColor(0.5, 0.46, 0.64, 1) end
 			end
 		end

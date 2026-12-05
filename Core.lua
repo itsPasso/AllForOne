@@ -432,11 +432,11 @@ function startDragPreview(frame)
 		ghost:EnableMouse(false)
 		local fill = ghost:CreateTexture(nil, "BACKGROUND")
 		fill:SetAllPoints()
-		fill:SetColorTexture(0.68, 0.48, 1, 0.12)
+		fill:SetColorTexture(ns.Theme.colors.accent[1], ns.Theme.colors.accent[2], ns.Theme.colors.accent[3], 0.12)
 		for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 2 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 2 },
 			{ "TOPLEFT", "BOTTOMLEFT", 2, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 2, nil } }) do
 			local tex = ghost:CreateTexture(nil, "BORDER")
-			tex:SetColorTexture(0.68, 0.48, 1, 0.9)
+			tex:SetColorTexture(ns.Theme.colors.accent[1], ns.Theme.colors.accent[2], ns.Theme.colors.accent[3], 0.9)
 			tex:SetPoint(e[1]) tex:SetPoint(e[2])
 			if e[3] then tex:SetWidth(e[3]) end
 			if e[4] then tex:SetHeight(e[4]) end
@@ -479,7 +479,7 @@ function showGrid(show, soft)
 		local step = GRID * 4
 		local function line(vertical, pos, strong)
 			local t = grid:CreateTexture(nil, "BACKGROUND")
-			if strong then t:SetColorTexture(0.68, 0.48, 1, 0.75) else t:SetColorTexture(1, 1, 1, 0.22) end
+			if strong then t:SetColorTexture(ns.Theme.colors.accent[1], ns.Theme.colors.accent[2], ns.Theme.colors.accent[3], 0.75) else t:SetColorTexture(1, 1, 1, 0.22) end
 			if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) t:SetTexelSnappingBias(0) end
 			local thick = (strong and 2 or 1.2) / math.max(0.3, UIParent:GetEffectiveScale())
 			if vertical then
