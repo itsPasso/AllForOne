@@ -161,8 +161,8 @@ function Theme.WowHeader(header)
 	t.afoOwn = true
 	local ok, res = pcall(t.SetTexture, t, "Interface\\Common\\UI-TooltipDivider-Transparent")
 	if not ok or res == false then t:Hide() header.afoWowHeader = false return false end
-	t:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 8, -3)
-	t:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -8, -3)
+	t:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 10, -3)
+	t:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -10, -3)
 	t:SetHeight(8)
 	header.afoWowHeader = true
 	return true
@@ -377,9 +377,11 @@ function Theme.Window(frame, titleHeight)
 			local a = Theme.colors.accent
 			pcall(bar.SetGradient, bar, "HORIZONTAL", CreateColor(a[1] * 0.35, a[2] * 0.35, a[3] * 0.35, 0.9), CreateColor(t[1], t[2], t[3], 0.6))
 		end
-		bar:SetPoint("TOPLEFT", 3, -2)
-		bar:SetPoint("TOPRIGHT", -2, -2)
-		bar:SetHeight(titleHeight - 2)
+		-- Tema oro: la barra del titolo resta dentro il bordo dorato di 3 pixel.
+		local e = Theme.style == "oro" and 3 or 2
+		bar:SetPoint("TOPLEFT", 3, -e)
+		bar:SetPoint("TOPRIGHT", -e, -e)
+		bar:SetHeight(titleHeight - e)
 		local sep = frame:CreateTexture(nil, "BORDER")
 		sep.afoOwn = true
 		sep:SetTexture(Theme.white)

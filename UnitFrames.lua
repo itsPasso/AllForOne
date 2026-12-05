@@ -1277,7 +1277,7 @@ local function buildCure()
 
 	local title = f:CreateFontString(nil, "OVERLAY")
 	Theme.TitleFont(title, 14)
-	title:SetPoint("TOPLEFT", 10, -7)
+	title:SetPoint("TOPLEFT", 12, -7)
 	title:SetText("Cure al click")
 
 	local close = CreateFrame("Button", nil, f)

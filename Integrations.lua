@@ -171,7 +171,7 @@ local function buildFlyout()
 	tinsert(UISpecialFrames, "AFOAddonMenu")
 	local title = flyout:CreateFontString(nil, "OVERLAY")
 	Theme.TitleFont(title, 14)
-	title:SetPoint("TOPLEFT", 10, -6)
+	title:SetPoint("TOPLEFT", 12, -7)
 	title:SetText("Add-on")
 	flyout:Hide()
 end

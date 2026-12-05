@@ -112,9 +112,9 @@ local function build()
 	local card = CreateFrame("Frame", nil, frame)
 	-- Tema oro: la cornice di metallo è spessa, serve più aria dentro.
 	local oro = Theme.style == "oro"
-	local padTop, textW = oro and 12 or 7, oro and 220 or 236
+	local padTop, textW = oro and 14 or 7, oro and 214 or 236
 	card:SetPoint("TOP", frame, "BOTTOM", 0, oro and -2 or 2)
-	card:SetSize(250, oro and 68 or 54)
+	card:SetSize(250, oro and 74 or 54)
 	card:SetFrameLevel(frame:GetFrameLevel())
 	Theme.Panel(card)
 	local line = card:CreateTexture(nil, "BORDER", nil, 2)

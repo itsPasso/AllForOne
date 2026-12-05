@@ -323,7 +323,7 @@ local function buildMenu()
 	tinsert(UISpecialFrames, "AFOInfoMenu")
 	local title = Theme.Text(menu, 13)
 	Theme.TitleFont(title, 14)
-	title:SetPoint("TOPLEFT", 10, -6)
+	title:SetPoint("TOPLEFT", 12, -7)
 	title:SetText("Pannello info")
 
 	local entries = {}
@@ -386,6 +386,7 @@ end
 --------------------------------------------------------------------------------
 
 local function build()
+	if ns.Theme.style == "oro" then PAD_X = 14 end
 	panel = CreateFrame("Frame", "AFOInfoPanel", UIParent)
 	panel:SetFrameStrata("LOW")
 	panel:SetClampedToScreen(true)

@@ -266,7 +266,7 @@ local function buildDetails()
 
 	f.title = f:CreateFontString(nil, "OVERLAY")
 	Theme.TitleFont(f.title, 14)
-	f.title:SetPoint("TOPLEFT", 10, -7)
+	f.title:SetPoint("TOPLEFT", 12, -7)
 	f.title:SetPoint("RIGHT", -30, 0)
 	f.title:SetJustifyH("LEFT")
 	f.title:SetWordWrap(false)
@@ -864,7 +864,7 @@ end
 --------------------------------------------------------------------------------
 
 local function build()
-	if Theme.style == "oro" then PAD, BOTTOM_PAD = 12, 10 end
+	if Theme.style == "oro" then PAD, BOTTOM_PAD, HEADER_HEIGHT = 14, 12, 30 end
 	frame = CreateFrame("Frame", "AFOTrackerFrame", UIParent)
 	frame:SetWidth(ns.db.tracker.width or 280)
 	frame:SetHeight(HEADER_HEIGHT)
@@ -898,7 +898,7 @@ local function build()
 
 	headerTitle = Theme.Text(header, 13, Theme.colors.text)
 	Theme.TitleFont(headerTitle, 15)
-	headerTitle:SetPoint("LEFT", PAD, 1)
+	headerTitle:SetPoint("LEFT", PAD, 0)
 	headerTitle:SetText("Missioni")
 
 	collapseButton = CreateFrame("Button", nil, header)
@@ -1287,7 +1287,7 @@ do
 	end
 
 	local function build()
-		if Theme.style == "oro" then PAD, BOTTOM_PAD = 12, 10 end
+		if Theme.style == "oro" then PAD, BOTTOM_PAD, HEADER_HEIGHT = 14, 12, 30 end
 		panel = CreateFrame("Frame", "AFOReagentsFrame", UIParent)
 		panel:SetFrameStrata("LOW")
 		panel:SetHeight(HEADER_HEIGHT)
@@ -1313,7 +1313,7 @@ do
 
 		title = Theme.Text(header, 13, Theme.colors.text)
 		Theme.TitleFont(title, 15)
-		title:SetPoint("LEFT", PAD, 1)
+		title:SetPoint("LEFT", PAD, 0)
 		title:SetText("Reagenti")
 
 		collapse = CreateFrame("Button", nil, header)
