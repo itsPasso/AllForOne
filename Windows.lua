@@ -1162,9 +1162,14 @@ ns.Command("texdump", "<frame>  salva le texture di un frame (per lo stile)", fu
 				local file = r.GetTexture and r:GetTexture()
 				local w, h = r:GetSize()
 				local l, t2, _, _, _, _, rr, b = r:GetTexCoord()
-				out[#out + 1] = string.format("%s [%s] %s atlas=%s file=%s size=%dx%d tc=%.3f,%.3f,%.3f,%.3f shown=%s",
+				local pts = {}
+				for i = 1, r:GetNumPoints() do
+					local p, rel, rp, x, y = r:GetPoint(i)
+					pts[#pts + 1] = string.format("%s>%s:%s(%.1f,%.1f)", tostring(p), tostring(rel == fr and "parent" or (rel and rel.GetDebugName and rel:GetDebugName()) or rel), tostring(rp), x or 0, y or 0)
+				end
+				out[#out + 1] = string.format("%s [%s] %s atlas=%s file=%s size=%dx%d tc=%.3f,%.3f,%.3f,%.3f shown=%s pts=%s",
 					path, tostring(r:GetDrawLayer()), tostring(r.GetDebugName and r:GetDebugName() or ""), tostring(at), tostring(file),
-					w or 0, h or 0, l or 0, t2 or 0, rr or 0, b or 0, tostring(r:IsShown()))
+					w or 0, h or 0, l or 0, t2 or 0, rr or 0, b or 0, tostring(r:IsShown()), table.concat(pts, " "))
 			end
 		end
 		for i, c in ipairs({ fr:GetChildren() }) do walk(c, path .. "/" .. (c:GetName() or tostring(i)), d + 1) end

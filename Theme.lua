@@ -133,6 +133,67 @@ local function metalEdge(frame, layout)
 	local applied = pcall(NineSliceUtil.ApplyLayoutByName, f, layout)
 	if not applied then f:Hide() return false end
 	f:EnableMouse(false)
+	-- Gli angoli hanno la misura fissa del loro atlas: su un riquadro più basso
+	-- del doppio dell'angolo si sovrappongono e sforano fuori dal bordo.
+	-- In quel caso rimpiccioliamo la cornice quanto basta; se dovrebbe
+	-- diventare troppo piccola (barre basse, caselle di testo) usiamo invece
+	-- un filo dorato sottile, che sta bene a qualsiasi altezza.
+	local corner = f.TopLeftCorner
+	-- Misura dell'angolo: dall'atlas (la texture appena creata può dire 0).
+	local function cornerSize()
+		local cw, ch = corner:GetSize()
+		if cw and ch and cw > 0 and ch > 0 then return cw, ch end
+		local at = corner.GetAtlas and corner:GetAtlas()
+		local info = at and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(at)
+		if info and info.width and info.width > 0 then return info.width, info.height end
+	end
+	if corner then
+		local lines
+		local function showLines(on)
+			if on and not lines then
+				lines = {}
+				local function edge(p1, p2, w, h, r, g, b, a)
+					local t = frame:CreateTexture(nil, "BORDER", nil, 7)
+					t.afoOwn = true
+					t:SetColorTexture(r, g, b, a)
+					t:SetPoint(p1)
+					t:SetPoint(p2)
+					if w then t:SetWidth(w) end
+					if h then t:SetHeight(h) end
+					lines[#lines + 1] = t
+				end
+				local r, g, b = 0.72, 0.58, 0.32
+				edge("TOPLEFT", "TOPRIGHT", nil, 1, r, g, b, 0.9)
+				edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1, r, g, b, 0.9)
+				edge("TOPLEFT", "BOTTOMLEFT", 1, nil, r, g, b, 0.9)
+				edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil, r, g, b, 0.9)
+			end
+			if lines then for _, t in ipairs(lines) do t:SetShown(on) end end
+		end
+		local function fit()
+			local w, h = frame:GetSize()
+			if not (w and h) or w <= 0 or h <= 0 then return end
+			local cw, ch = cornerSize()
+			local sc = (cw and ch) and math.min(1, (h - 2) / (2 * ch), (w - 2) / (2 * cw)) or 1
+			if sc < 0.45 or h < 34 then
+				f:Hide()
+				showLines(true)
+				return
+			end
+			showLines(false)
+			f:Show()
+			if math.abs(f:GetScale() - sc) > 0.01 then f:SetScale(sc) end
+		end
+		fit()
+		frame:HookScript("OnSizeChanged", fit)
+		frame:HookScript("OnShow", fit)
+		-- OnSizeChanged non sempre arriva sui pannelli che cambiano altezza
+		-- dopo la creazione (tracker, reagenti): ricalcoliamo anche lì.
+		hooksecurefunc(frame, "SetHeight", fit)
+		hooksecurefunc(frame, "SetSize", fit)
+		hooksecurefunc(frame, "SetWidth", fit)
+		if C_Timer then C_Timer.After(0, fit) end
+	end
 	frame.afoEdge = f
 	return true
 end

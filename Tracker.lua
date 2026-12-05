@@ -16,6 +16,9 @@ ns.Tracker = Tracker
 local HEADER_HEIGHT = 26
 local QUEST_HEIGHT = 18
 local PAD = 8
+-- Spazio sotto l'ultima riga: nel tema oro la cornice di metallo è spessa e
+-- coprirebbe il testo, quindi più margine (impostati in build()).
+local BOTTOM_PAD = 4
 local INDENT = 14
 
 local frame, scroll, content, headerTitle, headerCount, collapseButton
@@ -684,13 +687,24 @@ local function spaceBelow()
 	return (t - limit - 8) / frame:GetEffectiveScale()
 end
 
+-- Fine di ogni riga del tracker: se la lista non ci sta, il riquadro si
+-- ferma alla fine di una riga intera invece di tagliarne una a metà.
+local rowEnds = {}
+
 local function applyHeight(contentHeight)
 	local maxH = ns.db.tracker.maxHeight or 520
 	local room = spaceBelow()
 	if room and room > HEADER_HEIGHT + 40 then maxH = math.min(maxH, room) end
-	local h = math.min(contentHeight, maxH - HEADER_HEIGHT)
+	local h = math.min(contentHeight, maxH - HEADER_HEIGHT - (BOTTOM_PAD - 4))
+	if h < contentHeight then
+		local best
+		for _, e in ipairs(rowEnds) do
+			if e <= h and (not best or e > best) then best = e end
+		end
+		if best and best > 40 then h = best end
+	end
 	scroll:SetHeight(math.max(h, 1))
-	frame:SetHeight(HEADER_HEIGHT + h + (h > 0 and 4 or 0))
+	frame:SetHeight(HEADER_HEIGHT + h + (h > 0 and BOTTOM_PAD or 0))
 	local needsScroll = contentHeight > h + 1
 	scroll:EnableMouseWheel(needsScroll)
 	if not needsScroll then scroll:SetVerticalScroll(0) end
@@ -709,6 +723,7 @@ function Tracker.Render()
 	headerCount:SetText(total > 0 and (done .. "/" .. total) or "")
 
 	local y = 4
+	wipe(rowEnds)
 	if not ns.char.trackerCollapsed then
 		if total == 0 then
 			local row = getRow()
@@ -728,12 +743,15 @@ function Tracker.Render()
 		end
 		for _, q in ipairs(quests) do
 			y = y + questRow(q, y, width)
+			rowEnds[#rowEnds + 1] = y
 			if not ns.char.collapsed[q.questID] then
 				if q.complete then
 					y = y + objectiveRow(q, nil, y, width, "- Torna a consegnarla")
+					rowEnds[#rowEnds + 1] = y
 				else
 					for _, o in ipairs(q.objectives) do
 						y = y + objectiveRow(q, o, y, width)
+						rowEnds[#rowEnds + 1] = y
 					end
 				end
 			end
@@ -846,6 +864,7 @@ end
 --------------------------------------------------------------------------------
 
 local function build()
+	if Theme.style == "oro" then PAD, BOTTOM_PAD = 12, 10 end
 	frame = CreateFrame("Frame", "AFOTrackerFrame", UIParent)
 	frame:SetWidth(ns.db.tracker.width or 280)
 	frame:SetHeight(HEADER_HEIGHT)
@@ -1262,11 +1281,13 @@ do
 			y = HEADER_HEIGHT
 		end
 		for i = pUsed + 1, #pRows do pRows[i]:Hide() end
+		if y > HEADER_HEIGHT then y = y + BOTTOM_PAD - 4 end
 		panel:SetHeight(y)
 		collapse.text:SetText(ns.char.reagentsCollapsed and "+" or "-")
 	end
 
 	local function build()
+		if Theme.style == "oro" then PAD, BOTTOM_PAD = 12, 10 end
 		panel = CreateFrame("Frame", "AFOReagentsFrame", UIParent)
 		panel:SetFrameStrata("LOW")
 		panel:SetHeight(HEADER_HEIGHT)

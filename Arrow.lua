@@ -110,8 +110,11 @@ local function build()
 
 	-- Pannello squadrato sotto la freccia con obiettivo, dettagli, distanza.
 	local card = CreateFrame("Frame", nil, frame)
-	card:SetPoint("TOP", frame, "BOTTOM", 0, 2)
-	card:SetSize(250, 54)
+	-- Tema oro: la cornice di metallo è spessa, serve più aria dentro.
+	local oro = Theme.style == "oro"
+	local padTop, textW = oro and 12 or 7, oro and 220 or 236
+	card:SetPoint("TOP", frame, "BOTTOM", 0, oro and -2 or 2)
+	card:SetSize(250, oro and 68 or 54)
 	card:SetFrameLevel(frame:GetFrameLevel())
 	Theme.Panel(card)
 	local line = card:CreateTexture(nil, "BORDER", nil, 2)
@@ -124,16 +127,16 @@ local function build()
 
 	local title = Theme.Text(card, 13, Theme.colors.text)
 	Theme.SetFont(title, 14, "", true)
-	title:SetPoint("TOP", card, "TOP", 0, -7)
+	title:SetPoint("TOP", card, "TOP", 0, -padTop)
 	title:SetJustifyH("CENTER")
-	title:SetWidth(236)
+	title:SetWidth(textW)
 	title:SetWordWrap(false)
 	frame.title = title
 
 	local subtitle = Theme.Text(card, 11, Theme.colors.muted)
 	subtitle:SetPoint("TOP", title, "BOTTOM", 0, -2)
 	subtitle:SetJustifyH("CENTER")
-	subtitle:SetWidth(236)
+	subtitle:SetWidth(textW)
 	subtitle:SetWordWrap(false)
 	frame.subtitle = subtitle
 
