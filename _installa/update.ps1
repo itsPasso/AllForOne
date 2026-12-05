@@ -68,6 +68,31 @@ function Test-ForeverFolder($dir) {
 $headers = @{ 'User-Agent' = 'AFO-Updater'; 'Accept' = 'application/vnd.github+json' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# Sostituisce una cartella di add-on tutta insieme o per niente.
+# La nuova copia va prima accanto agli add-on, poi i due spostamenti sono
+# semplici rinomine sullo stesso disco: se il gioco tiene aperto un file la
+# rinomina fallisce subito e la cartella vecchia resta intatta.
+function Swap-Folder($src, $target) {
+    $name  = Split-Path $target -Leaf
+    $stage = Join-Path $addons ('.afo-nuovo-' + $name)
+    $old   = Join-Path $backup $name
+    if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+    Copy-Item $src $stage -Recurse -Force
+    try {
+        if (Test-Path $old) { Remove-Item $old -Recurse -Force }
+        $hadOld = Test-Path $target
+        if ($hadOld) { [IO.Directory]::Move($target, $old) }
+        try {
+            [IO.Directory]::Move($stage, $target)
+        } catch {
+            if ($hadOld) { [IO.Directory]::Move($old, $target) }
+            throw
+        }
+    } finally {
+        if (Test-Path $stage) { Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 # Scarica uno zip, controlla che sia per Forever e sostituisce le cartelle.
 function Install-Zip($label, $url) {
     $work = Join-Path $env:TEMP ('afo-' + [guid]::NewGuid().ToString('N'))
@@ -90,10 +115,7 @@ function Install-Zip($label, $url) {
             # Copia di sviluppo (con repository git): non la tocchiamo.
             if (Test-Path (Join-Path $target '.git')) { Write-Log "$($f.Name) e' una copia di sviluppo, non la sostituisco"; continue }
             $moved++
-            $old = Join-Path $backup $f.Name
-            if (Test-Path $old) { Remove-Item $old -Recurse -Force }
-            if (Test-Path $target) { Move-Item $target $old }
-            Move-Item $f.FullName $target
+            Swap-Folder $f.FullName $target
         }
         Write-Log "$label installato ($($folders.Name -join ', '))"
         return $true
@@ -149,14 +171,13 @@ foreach ($repo in $repos) {
         if (-not $forever) { Write-Log "$repo $tag non supporta Forever, salto"; Remove-Item $work -Recurse -Force; continue }
 
         New-Item -ItemType Directory -Force $backup | Out-Null
+        $moved = 0
         foreach ($f in $folders) {
             $target = Join-Path $addons $f.Name
             # Copia di sviluppo (con repository git): non la tocchiamo.
             if (Test-Path (Join-Path $target '.git')) { Write-Log "$($f.Name) e' una copia di sviluppo, non la sostituisco"; continue }
-            $old = Join-Path $backup $f.Name
-            if (Test-Path $old) { Remove-Item $old -Recurse -Force }
-            if (Test-Path $target) { Move-Item $target $old }
-            Move-Item $f.FullName $target
+            $moved++
+            Swap-Folder $f.FullName $target
         }
         Remove-Item $work -Recurse -Force
         $known[$repo] = $tag
