@@ -138,6 +138,7 @@ namespace AllForOneSetup
 			BuildInstall(pages[4]);
 			BuildDone(pages[5]);
 			Show(0);
+			DetectExisting();
 		}
 
 		// ---------------------------------------------------------------- UI
@@ -257,7 +258,55 @@ namespace AllForOneSetup
 			Para(p, "Questo programma installa All For One!, l'interfaccia completa per World of Warcraft Forever, e lo tiene aggiornato da solo.", 24, 48);
 			Para(p, "In pochi passi:", 86, 22);
 			Para(p, "1.  trova la cartella di WoW Forever\n2.  collega la tua chiave gratuita di CurseForge\n3.  scarica gli add-on che servono (Questie, SkillUp, GatherLite, BugSack...)\n4.  imposta l'aggiornamento automatico di tutto, All For One compreso", 112, 96);
-			Muted(p, "Non servono permessi di amministratore. Puoi rilanciarlo quando vuoi per cambiare la chiave o rifare l'aggiornamento automatico.\nChiudi WoW prima di continuare.", 224, 60);
+			welcomeNote = Muted(p, "Non servono permessi di amministratore. Puoi rilanciarlo quando vuoi per cambiare la chiave o rifare l'aggiornamento automatico.\nChiudi WoW prima di continuare.", 224, 60);
+			lblFound = Para(p, "", 210, 46);
+			lblFound.ForeColor = Colors.Ok;
+			lblFound.Visible = false;
+			btnUpdate = MakeButton("Solo aggiorna", true);
+			btnUpdate.Size = new Size(150, 34);
+			btnUpdate.Location = new Point(28, 262);
+			btnUpdate.Visible = false;
+			btnUpdate.Click += delegate { QuickUpdate(); };
+			p.Controls.Add(btnUpdate);
+		}
+
+		// Già installato (chiave salvata e add-on presenti): si salta tutto e si
+		// aggiorna subito, tenendo chiave e impostazioni.
+		Label welcomeNote, lblFound;
+		Button btnUpdate;
+		string savedKeyFile;
+		bool quick;
+
+		void DetectExisting()
+		{
+			try
+			{
+				AutoDetect();
+				if (foreverDir == null) return;
+				string kf = Path.Combine(foreverDir, @"AFO-Updater\curseforge.key");
+				string toc = Path.Combine(foreverDir, @"Interface\AddOns\AllForOne\AllForOne.toc");
+				if (!File.Exists(kf) || !File.Exists(toc) || File.ReadAllText(kf).Trim().Length < 20) return;
+				string ver = "";
+				foreach (string l in File.ReadAllLines(toc))
+					if (l.StartsWith("## Version:")) { ver = l.Substring(11).Trim(); break; }
+				savedKeyFile = kf;
+				lblFound.Text = "All For One " + ver + " è già installato. Con \"Solo aggiorna\" scarico l'ultima versione e aggiorno gli add-on, tenendo chiave e impostazioni. Chiudi WoW prima.";
+				welcomeNote.Visible = false;
+				lblFound.Visible = true;
+				btnUpdate.Visible = true;
+			}
+			catch { }
+		}
+
+		void QuickUpdate()
+		{
+			quick = true;
+			txtKey.Text = File.ReadAllText(savedKeyFile).Trim();
+			keyOk = true;
+			// L'aggiornamento automatico resta com'era.
+			chkAuto.Checked = RunProgram("schtasks.exe", "/Query /TN \"" + TaskName + "\"") == 0;
+			chkNow.Checked = true;
+			Show(4);
 		}
 
 		void BuildFolder(Panel p)
@@ -530,7 +579,7 @@ namespace AllForOneSetup
 					installed = false;
 					return;
 				}
-				lblDone.Text = "All For One! è installato.";
+				lblDone.Text = quick ? "All For One! è aggiornato." : "All For One! è installato.";
 				btnNext.Enabled = true;
 				btnNext.Text = "Avanti";
 			};

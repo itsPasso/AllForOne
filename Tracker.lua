@@ -765,104 +765,301 @@ ns.Command("blizzard", "mostra o nasconde il tracker di Blizzard", function()
 end)
 
 --------------------------------------------------------------------------------
--- Sezioni del tracker di Blizzard aggiunte da altri add-on (es. "Profession
--- reagents" di SkillUp Forever): stesso stile della lista Missioni.
---   Solo caratteri, colori e uno sfondo nostro: la disposizione resta di
---   Blizzard (toccarla renderebbe "sporco" il tracker).
+-- Reagenti delle professioni (SkillUp Forever e gli altri add-on "Forever"):
+--   la loro colonna (ForeverTrackerCompanion) resta al suo posto ma invisibile
+--   e muta al mouse; noi ne leggiamo i testi e li ridisegniamo in un pannello
+--   identico alla lista Missioni, appeso sotto di essa. Click e tooltip
+--   vengono girati alle righe originali, così waypoint e menu funzionano.
 --------------------------------------------------------------------------------
 
 do
-	local function styleText(fs, size, bold, color)
-		if not (fs and fs.SetFont) then return end
-		pcall(Theme.SetFont, fs, size, "", bold)
-		fs:SetShadowOffset(1, -1)
-		fs:SetShadowColor(0, 0, 0, 0.9)
-		if color then fs:SetTextColor(color[1], color[2], color[3]) end
+	local COMPANION = "ForeverTrackerCompanion"
+	local panel, title, collapse
+	local pRows, pUsed = {}, 0
+	local lastSig
+
+	local function enabled()
+		return ns.db.tracker and ns.db.tracker.skinOthers ~= false
 	end
 
-	local function skinModule(m)
-		if not (m and m.GetObjectType) then return end
-		local a = Theme.colors.accent
-		if not m.afoBg then
-			local bg = CreateFrame("Frame", nil, m)
-			-- Stessa larghezza della lista Missioni (se c'è), altezza della sezione.
-			local tr = AFOTrackerFrame
-			if tr then
-				bg:SetPoint("LEFT", tr, "LEFT", 0, 0)
-				bg:SetPoint("RIGHT", tr, "RIGHT", 0, 0)
-				bg:SetPoint("TOP", m, "TOP", 0, 6)
-				bg:SetPoint("BOTTOM", m, "BOTTOM", 0, -6)
-			else
-				bg:SetPoint("TOPLEFT", m, "TOPLEFT", -8, 6)
-				bg:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 4, -6)
-			end
-			bg:SetFrameLevel(math.max(m:GetFrameLevel() - 1, 0))
-			Theme.Panel(bg)
-			m.afoBg = bg
-			-- Si oscura come la lista Missioni quando non ci passi sopra.
-			ns.dimExtra = ns.dimExtra or {}
-			ns.dimExtra[#ns.dimExtra + 1] = { frame = m, hit = bg }
-		end
-		local h = m.Header
-		if h and not h.afoSkinned then
-			h.afoSkinned = true
-			for _, r in ipairs({ h:GetRegions() }) do
-				if r:GetObjectType() == "Texture" then r:SetAlpha(0) end
-			end
-			local line = h:CreateTexture(nil, "ARTWORK")
-			line:SetColorTexture(a[1], a[2], a[3], 0.8)
-			line:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 0, 0)
-			line:SetSize(26, 2)
-			if h.MinimizeButton then
-				for _, r in ipairs({ h.MinimizeButton:GetRegions() }) do
-					if r:GetObjectType() == "Texture" then pcall(r.SetDesaturated, r, true) r:SetVertexColor(0.8, 0.76, 0.92) end
+	-- Le sezioni dentro la loro colonna (figli o nipoti con blocchi).
+	local function companionModules(host)
+		local list = {}
+		local function scan(f, depth)
+			for _, c in ipairs({ f:GetChildren() }) do
+				if type(c.usedBlocks) == "table" and c.Header then
+					list[#list + 1] = c
+				elseif depth < 2 then
+					scan(c, depth + 1)
 				end
 			end
 		end
-		if h and h.Text then
-			Theme.TitleFont(h.Text, 15)
-			local t = Theme.colors.text
-			h.Text:SetTextColor(t[1], t[2], t[3])
-		end
-		-- Blocchi e righe.
-		local blocks = m.usedBlocks
-		if type(blocks) == "table" then
-			for _, group in pairs(blocks) do
-				if type(group) == "table" then
-					for _, block in pairs(group) do
-						if type(block) == "table" then
-							styleText(block.HeaderText, 12, true)
-							if type(block.usedLines) == "table" then
-								for _, line in pairs(block.usedLines) do
-									if type(line) == "table" then
-										styleText(line.Text, 11, false)
-										styleText(line.Dash, 11, false, Theme.colors.muted)
-									end
-								end
+		scan(host, 0)
+		table.sort(list, function(a, b) return (a.uiOrder or 0) < (b.uiOrder or 0) end)
+		return list
+	end
+
+	local function top(f)
+		local t = f and f.GetTop and f:GetTop()
+		return type(t) == "number" and t or 0
+	end
+
+	local function isDone(fs)
+		local r, g, b = fs:GetTextColor()
+		return type(g) == "number" and g > r + 0.2 and g > b + 0.2
+	end
+
+	local function collect(host)
+		local entries = {}
+		for _, m in ipairs(companionModules(host)) do
+			if m:IsShown() then
+				local blocks = {}
+				for _, group in pairs(m.usedBlocks) do
+					if type(group) == "table" then
+						for _, block in pairs(group) do
+							if type(block) == "table" and block.HeaderText and block.IsShown and block:IsShown() then
+								blocks[#blocks + 1] = block
 							end
 						end
 					end
 				end
+				table.sort(blocks, function(a, b) return top(a) > top(b) end)
+				for _, block in ipairs(blocks) do
+					local e = { title = block.HeaderText:GetText() or "", block = block, module = m, lines = {} }
+					local lines = {}
+					for _, line in pairs(block.usedLines or {}) do
+						if type(line) == "table" and line.Text and line:IsShown() then lines[#lines + 1] = line end
+					end
+					table.sort(lines, function(a, b) return top(a) > top(b) end)
+					for _, line in ipairs(lines) do
+						local t = line.Text:GetText()
+						if t and t ~= "" then
+							e.lines[#e.lines + 1] = { text = t, done = isDone(line.Text), line = line }
+						end
+					end
+					entries[#entries + 1] = e
+				end
+			end
+		end
+		return entries
+	end
+
+	-- La loro colonna: invisibile e senza mouse (niente zone cliccabili fantasma).
+	local function mute(f)
+		if f.IsProtected and f:IsProtected() then return end
+		if f.EnableMouse then pcall(f.EnableMouse, f, false) end
+		if f.EnableMouseWheel then pcall(f.EnableMouseWheel, f, false) end
+		for _, c in ipairs({ f:GetChildren() }) do mute(c) end
+	end
+
+	-- Inoltra un evento alla riga originale; il tooltip si sposta accanto alla nostra.
+	local function forwardEnter(self)
+		self.hover:Show()
+		local src = self.src
+		local fn = src and src:GetScript("OnEnter")
+		if fn then
+			pcall(fn, src)
+			if GameTooltip:IsShown() and GameTooltip:GetOwner() == src then
+				GameTooltip:ClearAllPoints()
+				GameTooltip:SetPoint("TOPRIGHT", self, "TOPLEFT", -6, 0)
 			end
 		end
 	end
 
-	local function skinAll()
-		if not ns.db.tracker or ns.db.tracker.skinOthers == false then return end
-		local otf = ObjectiveTrackerFrame
-		local list = {}
-		if otf and type(otf.modules) == "table" then
-			for _, m in pairs(otf.modules) do list[#list + 1] = m end
-		end
-		if _G.SkillUpForeverObjectiveTracker then list[#list + 1] = _G.SkillUpForeverObjectiveTracker end
-		for _, m in ipairs(list) do
-			if m:IsShown() then pcall(skinModule, m) end
+	local function forwardLeave(self)
+		self.hover:Hide()
+		local src = self.src
+		local fn = src and src:GetScript("OnLeave")
+		if fn then pcall(fn, src) else GameTooltip:Hide() end
+	end
+
+	local function forwardClick(self, button)
+		if self.dragged then self.dragged = nil return end
+		local src = self.src
+		if not src then return end
+		if self.kind == "line" then
+			local fn = src:GetScript("OnMouseUp")
+			if fn then pcall(fn, src, button) end
+		else
+			local api, m = _G.ForeverTrackerHost, self.module
+			local handled = api and api.HandleBlockHeaderClick and api.HandleBlockHeaderClick(m, src, button)
+			if not handled then
+				local fn = src:GetScript("OnMouseUp")
+				if fn then pcall(fn, src, button)
+				elseif m and m.OnBlockHeaderClick then pcall(m.OnBlockHeaderClick, m, src, button) end
+			end
 		end
 	end
 
+	-- Trascinare il pannello sposta la lista Missioni (sono un blocco solo).
+	local function dragStart(self)
+		local tr = AFOTrackerFrame
+		if tr and (not ns.db.locked or IsShiftKeyDown()) then
+			self.dragged = true
+			tr:StartMoving()
+		end
+	end
+
+	local function dragStop(self)
+		local tr = AFOTrackerFrame
+		if not (tr and self.dragged) then return end
+		tr:StopMovingOrSizing()
+		ns.db.tracker.point = ns.SavePoint(tr)
+		C_Timer.After(0.1, function() self.dragged = nil end)
+	end
+
+	local function getRow()
+		pUsed = pUsed + 1
+		local row = pRows[pUsed]
+		if not row then
+			row = CreateFrame("Button", nil, panel)
+			row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+			row:SetScript("OnEnter", forwardEnter)
+			row:SetScript("OnLeave", forwardLeave)
+			row:SetScript("OnClick", forwardClick)
+			row:RegisterForDrag("LeftButton")
+			row:SetScript("OnDragStart", dragStart)
+			row:SetScript("OnDragStop", dragStop)
+			local hover = row:CreateTexture(nil, "BACKGROUND")
+			hover:SetTexture(Theme.white)
+			local h = Theme.colors.bgHover
+			hover:SetVertexColor(h[1], h[2], h[3], h[4])
+			hover:SetAllPoints()
+			hover:Hide()
+			row.hover = hover
+			row.text = Theme.Text(row, 12)
+			pRows[pUsed] = row
+		end
+		row:Show()
+		return row
+	end
+
+	local function render(entries)
+		pUsed = 0
+		local width = ns.db.tracker.width or 280
+		panel:SetWidth(width)
+		local y = HEADER_HEIGHT + 4
+		if not ns.char.reagentsCollapsed then
+			for _, e in ipairs(entries) do
+				local row = getRow()
+				row.kind, row.src, row.module = "block", e.block, e.module
+				row.text:SetFont(Theme.fontBold, 12, "")
+				local c = Theme.colors.text
+				row.text:SetTextColor(c[1], c[2], c[3], 1)
+				row.text:SetWordWrap(false)
+				row.text:SetText(e.title)
+				row.text:ClearAllPoints()
+				row.text:SetPoint("LEFT", row, "LEFT", PAD, 0)
+				row.text:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
+				row:ClearAllPoints()
+				row:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -y)
+				row:SetSize(width, QUEST_HEIGHT)
+				y = y + QUEST_HEIGHT
+				for _, l in ipairs(e.lines) do
+					local r = getRow()
+					r.kind, r.src, r.module = "line", l.line, e.module
+					local lc = l.done and Theme.colors.done or Theme.colors.muted
+					r.text:SetFont(Theme.font, 11, "")
+					r.text:SetTextColor(lc[1], lc[2], lc[3], 1)
+					r.text:SetWordWrap(true)
+					r.text:SetText("- " .. l.text)
+					r.text:ClearAllPoints()
+					r.text:SetPoint("TOPLEFT", r, "TOPLEFT", PAD + INDENT, -2)
+					r.text:SetWidth(width - PAD - INDENT - PAD)
+					local h = math.ceil(r.text:GetStringHeight()) + 4
+					r:ClearAllPoints()
+					r:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -y)
+					r:SetSize(width, h)
+					y = y + h
+				end
+				y = y + 4
+			end
+		else
+			y = HEADER_HEIGHT
+		end
+		for i = pUsed + 1, #pRows do pRows[i]:Hide() end
+		panel:SetHeight(y)
+		collapse.text:SetText(ns.char.reagentsCollapsed and "+" or "-")
+	end
+
+	local function build()
+		panel = CreateFrame("Frame", "AFOReagentsFrame", UIParent)
+		panel:SetFrameStrata("LOW")
+		panel:SetHeight(HEADER_HEIGHT)
+		Theme.Panel(panel)
+		panel:Hide()
+
+		local header = CreateFrame("Button", nil, panel)
+		header:SetPoint("TOPLEFT")
+		header:SetPoint("TOPRIGHT")
+		header:SetHeight(HEADER_HEIGHT)
+		header:RegisterForDrag("LeftButton")
+		header:SetScript("OnDragStart", dragStart)
+		header:SetScript("OnDragStop", dragStop)
+
+		local accent = header:CreateTexture(nil, "ARTWORK")
+		accent:SetTexture(Theme.white)
+		local a = Theme.colors.accent
+		accent:SetVertexColor(a[1], a[2], a[3], 1)
+		accent:SetHeight(2)
+		accent:SetPoint("BOTTOMLEFT", PAD, 0)
+		accent:SetWidth(28)
+
+		title = Theme.Text(header, 13, Theme.colors.text)
+		Theme.TitleFont(title, 15)
+		title:SetPoint("LEFT", PAD, 1)
+		title:SetText("Reagenti")
+
+		collapse = CreateFrame("Button", nil, header)
+		collapse:SetSize(20, 20)
+		collapse:SetPoint("RIGHT", -4, 0)
+		collapse.text = Theme.Text(collapse, 16, Theme.colors.muted)
+		collapse.text:SetPoint("CENTER", 0, 1)
+		collapse:SetScript("OnClick", function()
+			ns.char.reagentsCollapsed = not ns.char.reagentsCollapsed or nil
+			lastSig = nil
+		end)
+
+		ns.dimExtra = ns.dimExtra or {}
+		ns.dimExtra[#ns.dimExtra + 1] = { frame = panel, hit = panel }
+	end
+
+	local function update()
+		local host = _G[COMPANION]
+		if not enabled() then
+			if host and host:GetAlpha() < 1 then host:SetAlpha(1) end
+			if panel then panel:Hide() end
+			return
+		end
+		if not host then return end
+		if not InCombatLockdown() then
+			host:SetAlpha(0)
+			mute(host)
+		end
+		if not panel then build() end
+		local tr = AFOTrackerFrame
+		local entries = host:IsShown() and collect(host) or {}
+		local show = #entries > 0 and (not tr or tr:IsShown())
+		if not show then panel:Hide() lastSig = nil return end
+		if tr then
+			panel:ClearAllPoints()
+			panel:SetPoint("TOPLEFT", tr, "BOTTOMLEFT", 0, -6)
+		end
+		local parts = { tostring(ns.db.tracker.width), tostring(ns.char.reagentsCollapsed) }
+		for _, e in ipairs(entries) do
+			parts[#parts + 1] = e.title
+			for _, l in ipairs(e.lines) do parts[#parts + 1] = l.text .. (l.done and "+" or "") end
+		end
+		local sig = table.concat(parts, "\1")
+		if sig ~= lastSig then
+			lastSig = sig
+			render(entries)
+		end
+		panel:Show()
+	end
+
 	ns.OnLogin(function()
-		C_Timer.After(3, skinAll)
-		-- Le righe nascono a ogni aggiornamento del tracker: ripasso leggero.
-		C_Timer.NewTicker(2, skinAll)
+		C_Timer.After(2, update)
+		C_Timer.NewTicker(1, update)
 	end)
 end
