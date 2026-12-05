@@ -205,6 +205,8 @@ local function rowOnLeave(self)
 end
 
 local function rowOnClick(self, button)
+	-- Appena trascinata per spostare la lista: niente click.
+	if self.dragged then self.dragged = nil return end
 	local d = self.data
 	if self.kind == "quest" then
 		if button == "RightButton" then
@@ -233,6 +235,21 @@ local function createRow()
 	row:SetScript("OnEnter", rowOnEnter)
 	row:SetScript("OnLeave", rowOnLeave)
 	row:SetScript("OnClick", rowOnClick)
+	-- Shift + trascina su una missione sposta tutta la lista, come dal titolo.
+	row:RegisterForDrag("LeftButton")
+	row:SetScript("OnDragStart", function(self)
+		if not ns.db.locked or IsShiftKeyDown() then
+			self.dragged = true
+			frame:StartMoving()
+		end
+	end)
+	row:SetScript("OnDragStop", function(self)
+		if not self.dragged then return end
+		frame:StopMovingOrSizing()
+		ns.db.tracker.point = ns.SavePoint(frame)
+		-- Il click arriva subito dopo: lo scarta rowOnClick, poi si torna normali.
+		C_Timer.After(0.1, function() self.dragged = nil end)
+	end)
 
 	local hover = row:CreateTexture(nil, "BACKGROUND")
 	hover:SetTexture(Theme.white)
