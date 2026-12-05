@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 # Senza questo PowerShell 5 disegna la barra di avanzamento a ogni pezzo
 # scaricato o estratto e rende i download grossi (OpenMap, Questie) lentissimi.
 $ProgressPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $addons  = Join-Path (Split-Path -Parent $root) 'Interface\AddOns'
 $state   = Join-Path $root 'state.json'
@@ -83,8 +84,13 @@ try {
 $headers = @{ 'User-Agent' = 'AFO-Updater'; 'Accept' = 'application/vnd.github+json' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# Avanzi di un giro interrotto (es. PC spento a meta').
+Get-ChildItem -Path $root -Directory -Filter 'tmp-*' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+Get-ChildItem -Path $addons -Directory -Filter '.afo-nuovo-*' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
 # Sostituisce una cartella di add-on tutta insieme o per niente.
-# La nuova copia va prima accanto agli add-on, poi i due spostamenti sono
+# Lo zip si estrae in AFO-Updater, sullo stesso disco degli add-on: la nuova
+# copia arriva accanto agli add-on con una rinomina, poi gli altri spostamenti sono
 # semplici rinomine sullo stesso disco: se il gioco tiene aperto un file la
 # rinomina fallisce subito e la cartella vecchia resta intatta.
 function Swap-Folder($src, $target) {
@@ -92,7 +98,7 @@ function Swap-Folder($src, $target) {
     $stage = Join-Path $addons ('.afo-nuovo-' + $name)
     $old   = Join-Path $backup $name
     if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-    Copy-Item $src $stage -Recurse -Force
+    [IO.Directory]::Move($src, $stage)
     try {
         if (Test-Path $old) { Remove-Item $old -Recurse -Force }
         $hadOld = Test-Path $target
@@ -110,14 +116,14 @@ function Swap-Folder($src, $target) {
 
 # Scarica uno zip, controlla che sia per Forever e sostituisce le cartelle.
 function Install-Zip($label, $url) {
-    $work = Join-Path $env:TEMP ('afo-' + [guid]::NewGuid().ToString('N'))
+    $work = Join-Path $root ('tmp-' + [guid]::NewGuid().ToString('N'))
     $zip  = Join-Path $work 'pkg.zip'
     $out  = Join-Path $work 'x'
     New-Item -ItemType Directory -Force $out | Out-Null
     try {
         Write-Host "scarico $label..."
         Invoke-WebRequest -Uri $url -OutFile $zip -Headers @{ 'User-Agent' = 'AFO-Updater' } -TimeoutSec 300 -UseBasicParsing
-        Expand-Archive -Path $zip -DestinationPath $out -Force
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $out)
         $folders = Get-ChildItem -Path $out -Directory
         if (-not $folders) { throw 'zip vuoto' }
         if (-not ($folders | Where-Object { Test-ForeverFolder $_.FullName })) {
@@ -173,13 +179,13 @@ foreach ($repo in $repos) {
         $asset = $rel.assets | Where-Object { $_.name -like '*.zip' } | Select-Object -First 1
         if (-not $asset) { Write-Log "$repo $tag senza zip, salto"; continue }
 
-        $work = Join-Path $env:TEMP ('afo-' + [guid]::NewGuid().ToString('N'))
+        $work = Join-Path $root ('tmp-' + [guid]::NewGuid().ToString('N'))
         $zip  = Join-Path $work 'pkg.zip'
         $out  = Join-Path $work 'x'
         New-Item -ItemType Directory -Force $out | Out-Null
         Write-Host "scarico $repo $tag..."
         Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -Headers $headers -TimeoutSec 300 -UseBasicParsing
-        Expand-Archive -Path $zip -DestinationPath $out -Force
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $out)
 
         $folders = Get-ChildItem -Path $out -Directory
         if (-not $folders) { throw 'zip vuoto' }
