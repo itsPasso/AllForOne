@@ -869,6 +869,8 @@ local function interfaceItems()
 		{ label = "Avvisi al centro (proc, ricariche)", get = aflag("alerts", "proc", true),
 		  set = function(v) ns.db.alerts.proc = v ns.db.alerts.ready = v end },
 		{ label = "Bordo rosso con la vita bassa", get = aflag("alerts", "lowHealth", true), set = function(v) ns.db.alerts.lowHealth = v end },
+		{ label = "Cure al click sui compagni (/afo cure)", get = function() return ns.ClickCast and ns.ClickCast.IsEnabled() end,
+		  set = function(v) if ns.ClickCast then ns.ClickCast.SetEnabled(v) end end },
 		{ label = "Barra della minaccia", get = aflag("threat", "enabled", true), set = function(v) ns.db.threat.enabled = v end },
 		{ label = "Numeri di combattimento", get = aflag("combatText", "enabled", true), set = function(v) ns.db.combatText.enabled = v end },
 		{ label = "Segui la guida (freccia automatica)", get = aflag("guide", "follow", false),

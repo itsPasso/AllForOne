@@ -321,6 +321,9 @@ local function build()
 	createItem("Quick", "map", "Menu rapido (tracciamento, opzioni)", nil, function()
 		if ns.Quick then ns.Quick.Toggle(AFOMicroMenu) end
 	end, "quick")
+	createItem("ClickCast", "spellbook", "Cure al click", nil, function()
+		if ns.ClickCast then ns.ClickCast.Toggle() end
+	end, "clickcast")
 	createItem("Addons", "addons", "Add-on", nil, function(self)
 		if ns.Integrations then ns.Integrations.ToggleFlyout(self) end
 	end)

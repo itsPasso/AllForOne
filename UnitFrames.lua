@@ -1139,3 +1139,252 @@ function Arcs.Build()
 end
 
 ns.OnLogin(function() C_Timer.After(1, function() pcall(Arcs.Build) end) end)
+
+--------------------------------------------------------------------------------
+-- Cure al click (come VuhDo/Clique): una spell per ogni combinazione di
+-- tasto del mouse e Shift/Ctrl/Alt, lanciata sul compagno che clicchi.
+--   * Vale sui riquadri del gruppo e su di te (riquadro e arco della vita).
+--   * Click sinistro semplice resta "seleziona"; destro semplice resta il
+--     menu finché non ci metti una spell.
+--   * Si accende e si spegne quando vuoi: /afo cure on|off, finestra,
+--     menu rapido. Spento, i riquadri tornano normali.
+--   * Le impostazioni sono per personaggio (ogni classe ha le sue cure).
+--------------------------------------------------------------------------------
+
+local Cure = {}
+ns.ClickCast = Cure
+
+local CC_MODS = { { "", "Nessuno" }, { "shift-", "Shift" }, { "ctrl-", "Ctrl" }, { "alt-", "Alt" } }
+local CC_BUTTONS = { { 1, "Sinistro" }, { 2, "Destro" }, { 3, "Centrale" }, { 4, "Tasto 4" }, { 5, "Tasto 5" } }
+
+local function ccDB()
+	ns.char.clickcast = ns.char.clickcast or { enabled = true, binds = {} }
+	local db = ns.char.clickcast
+	db.binds = db.binds or {}
+	return db
+end
+
+local function ccFrames()
+	local list = {}
+	for _, name in ipairs({ "AFOPlayerFrame", "AFOArcClickL", "AFOParty1Frame", "AFOParty2Frame", "AFOParty3Frame", "AFOParty4Frame",
+		"PartyMemberFrame1", "PartyMemberFrame2", "PartyMemberFrame3", "PartyMemberFrame4" }) do
+		local f = _G[name]
+		if f and f.SetAttribute then list[#list + 1] = f end
+	end
+	if PartyFrame then
+		for i = 1, 4 do
+			local f = PartyFrame["MemberFrame" .. i]
+			if f and f.SetAttribute then list[#list + 1] = f end
+		end
+	end
+	return list
+end
+
+function Cure.Apply()
+	if InCombatLockdown() then ns.AfterCombat(Cure.Apply) return end
+	local db = ccDB()
+	for _, f in ipairs(ccFrames()) do
+		for _, m in ipairs(CC_MODS) do
+			for _, b in ipairs(CC_BUTTONS) do
+				local n = b[1]
+				-- Il sinistro semplice resta sempre "seleziona".
+				if not (m[1] == "" and n == 1) then
+					local bind = db.enabled and db.binds[m[1] .. n]
+					pcall(function()
+						if bind and bind.name then
+							f:SetAttribute(m[1] .. "type" .. n, "spell")
+							f:SetAttribute(m[1] .. "spell" .. n, bind.name)
+						else
+							f:SetAttribute(m[1] .. "type" .. n, nil)
+							f:SetAttribute(m[1] .. "spell" .. n, nil)
+						end
+					end)
+				end
+			end
+		end
+	end
+	if Cure.Refresh then Cure.Refresh() end
+end
+
+function Cure.SetEnabled(v)
+	ccDB().enabled = v and true or false
+	Cure.Apply()
+	ns.Print("cure al click " .. (v and "accese" or "spente") .. (InCombatLockdown() and " (dopo il combattimento)" or "") .. ".")
+end
+
+local function spellName(id)
+	if C_Spell and C_Spell.GetSpellInfo then
+		local ok, info = pcall(C_Spell.GetSpellInfo, id)
+		if ok and type(info) == "table" then return info.name, info.iconID end
+	end
+	if GetSpellInfo then
+		local name, _, icon = GetSpellInfo(id)
+		return name, icon
+	end
+end
+
+-- Finestra: righe = Shift/Ctrl/Alt, colonne = tasti del mouse.
+local ccWin, ccCells = nil, {}
+
+local function cellDrop(cell)
+	if InCombatLockdown() then ns.Print("le cure al click si cambiano fuori dal combattimento.") return end
+	local kind, _, _, id = GetCursorInfo()
+	if kind ~= "spell" or not id then return end
+	local name, icon = spellName(id)
+	if not name then return end
+	ccDB().binds[cell.key] = { id = id, name = name, icon = icon }
+	ClearCursor()
+	Cure.Apply()
+end
+
+function Cure.Refresh()
+	if not (ccWin and ccWin:IsShown()) then return end
+	local db = ccDB()
+	ccWin.toggle:SetChecked(db.enabled)
+	ccWin.toggleText:SetText(db.enabled and "Attive" or "Spente (i riquadri funzionano come sempre)")
+	for _, cell in ipairs(ccCells) do
+		local bind = db.binds[cell.key]
+		if cell.locked then
+			cell.icon:SetTexture(nil)
+			cell.label:SetText("Seleziona")
+		elseif bind then
+			cell.icon:SetTexture(bind.icon or 134400)
+			cell.label:SetText(bind.name)
+		else
+			cell.icon:SetTexture(nil)
+			cell.label:SetText(cell.key == "2" and "Menu" or "")
+		end
+		cell:SetAlpha(db.enabled and 1 or 0.45)
+	end
+end
+
+local function buildCure()
+	local W, CW, CH, LW = 0, 96, 58, 70
+	W = LW + #CC_BUTTONS * (CW + 6) + 20
+	local f = CreateFrame("Frame", "AFOClickCast", UIParent)
+	f:SetSize(W, 118 + #CC_MODS * (CH + 6))
+	f:SetPoint("CENTER")
+	f:SetFrameStrata("DIALOG")
+	f:SetClampedToScreen(true)
+	f:EnableMouse(true)
+	f:SetMovable(true)
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStop", f.StopMovingOrSizing)
+	Theme.Window(f, 26)
+	tinsert(UISpecialFrames, "AFOClickCast")
+
+	local title = f:CreateFontString(nil, "OVERLAY")
+	Theme.TitleFont(title, 14)
+	title:SetPoint("TOPLEFT", 10, -7)
+	title:SetText("Cure al click")
+
+	local close = CreateFrame("Button", nil, f)
+	close:SetSize(22, 22)
+	close:SetPoint("TOPRIGHT", -4, -2)
+	local x = close:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(x, 14, "")
+	x:SetPoint("CENTER")
+	x:SetText("x")
+	close:SetScript("OnClick", function() f:Hide() end)
+
+	-- Interruttore.
+	local t = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+	t:SetSize(24, 24)
+	t:SetPoint("TOPLEFT", 10, -32)
+	t:SetScript("OnClick", function(self) Cure.SetEnabled(self:GetChecked()) end)
+	f.toggle = t
+	f.toggleText = f:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(f.toggleText, 12, "")
+	f.toggleText:SetPoint("LEFT", t, "RIGHT", 4, 0)
+
+	local help = f:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(help, 11, "")
+	help:SetPoint("TOPLEFT", 14, -60)
+	help:SetPoint("TOPRIGHT", -14, -60)
+	help:SetJustifyH("LEFT")
+	local m = Theme.colors.muted
+	help:SetTextColor(m[1], m[2], m[3])
+	help:SetText("Trascina una spell dal libro su una casella. Tasto destro sulla casella per svuotarla. Vale sui compagni di gruppo e su di te.")
+
+	local top = 86
+	for i, b in ipairs(CC_BUTTONS) do
+		local h = f:CreateFontString(nil, "OVERLAY")
+		Theme.SetFont(h, 11, "", true)
+		local a = Theme.colors.accent
+		h:SetTextColor(a[1], a[2], a[3])
+		h:SetPoint("TOP", f, "TOPLEFT", LW + (i - 1) * (CW + 6) + CW / 2 + 10, -top)
+		h:SetText(b[2])
+	end
+	for r, mod in ipairs(CC_MODS) do
+		local y = top + 16 + (r - 1) * (CH + 6)
+		local l = f:CreateFontString(nil, "OVERLAY")
+		Theme.SetFont(l, 11, "", true)
+		l:SetPoint("TOPLEFT", 12, -(y + CH / 2 - 6))
+		l:SetText(mod[2])
+		for c, b in ipairs(CC_BUTTONS) do
+			local cell = CreateFrame("Button", nil, f)
+			cell:SetSize(CW, CH)
+			cell:SetPoint("TOPLEFT", LW + (c - 1) * (CW + 6) + 10, -y)
+			cell.key = mod[1] .. b[1]
+			cell.locked = mod[1] == "" and b[1] == 1
+			local bg = cell:CreateTexture(nil, "BACKGROUND")
+			bg:SetAllPoints()
+			bg:SetColorTexture(0, 0, 0, 0.35)
+			Theme.Border(cell, 0.6, 0.56, 0.72, 0.6, "OVERLAY")
+			cell.icon = cell:CreateTexture(nil, "ARTWORK")
+			cell.icon:SetSize(28, 28)
+			cell.icon:SetPoint("TOP", 0, -5)
+			cell.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+			cell.label = cell:CreateFontString(nil, "OVERLAY")
+			Theme.SetFont(cell.label, 10, "")
+			cell.label:SetPoint("BOTTOMLEFT", 3, 4)
+			cell.label:SetPoint("BOTTOMRIGHT", -3, 4)
+			cell.label:SetWordWrap(false)
+			cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+			if not cell.locked then
+				cell:SetScript("OnReceiveDrag", cellDrop)
+				cell:SetScript("OnClick", function(self, button)
+					if InCombatLockdown() then ns.Print("le cure al click si cambiano fuori dal combattimento.") return end
+					if GetCursorInfo() then cellDrop(self) return end
+					if button == "RightButton" then
+						ccDB().binds[self.key] = nil
+						Cure.Apply()
+					end
+				end)
+			end
+			cell:SetScript("OnEnter", function(self)
+				GameTooltip:SetOwner(self, "ANCHOR_TOP")
+				local combo = (mod[1] == "" and "" or mod[2] .. " + ") .. "click " .. b[2]:lower()
+				GameTooltip:AddLine(combo, 1, 1, 1)
+				local bind = ccDB().binds[self.key]
+				if self.locked then GameTooltip:AddLine("Seleziona il compagno (fisso).", 0.8, 0.8, 0.8)
+				elseif bind then GameTooltip:AddLine(bind.name, 0.4, 0.9, 0.4) GameTooltip:AddLine("Tasto destro: svuota", 0.7, 0.7, 0.7)
+				else GameTooltip:AddLine("Trascina qui una spell", 0.7, 0.7, 0.7) end
+				GameTooltip:Show()
+			end)
+			cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
+			ccCells[#ccCells + 1] = cell
+		end
+	end
+	f:Hide()
+	f:SetScript("OnShow", Cure.Refresh)
+	ccWin = f
+end
+
+function Cure.Toggle()
+	if not ccWin then buildCure() end
+	ccWin:SetShown(not ccWin:IsShown())
+	Cure.Refresh()
+end
+
+function Cure.IsEnabled() return ccDB().enabled end
+
+ns.OnLogin(function() C_Timer.After(2, function() pcall(Cure.Apply) end) end)
+ns.On("GROUP_ROSTER_UPDATE", function() C_Timer.After(0.5, function() pcall(Cure.Apply) end) end)
+ns.Command("cure", "cure al click sui compagni: /afo cure (finestra), /afo cure on | off", function(arg)
+	arg = (arg or ""):lower()
+	if arg == "on" then Cure.SetEnabled(true)
+	elseif arg == "off" then Cure.SetEnabled(false)
+	else Cure.Toggle() end
+end)
