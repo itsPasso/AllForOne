@@ -22,6 +22,7 @@ local BARS = {
 	{ "MultiBar7Button", 12 },
 	{ "PetActionButton", 10 },
 	{ "StanceButton", 10 },
+	{ "MultiCastActionButton", 12 }, -- totem dello sciamano
 }
 
 local BAR_FRAMES = {
@@ -232,9 +233,22 @@ local function skinAll()
 	-- Con le barre nuove di All For One qui restano solo famiglio e stance.
 	local custom = ns.db.bars.custom
 	for _, bar in ipairs(BARS) do
-		if not custom or bar[1] == "PetActionButton" or bar[1] == "StanceButton" then
+		if not custom or bar[1] == "PetActionButton" or bar[1] == "StanceButton" or bar[1] == "MultiCastActionButton" then
 			for i = 1, bar[2] do try(_G[bar[1] .. i]) end
 		end
+	end
+	-- Chiama e richiama totem: stessi esagoni.
+	try(_G.MultiCastSummonSpellButton)
+	try(_G.MultiCastRecallSpellButton)
+	-- Le caselle quadrate degli elementi dietro ai totem: via, restano gli esagoni.
+	for i = 1, 4 do
+		local slot = _G["MultiCastSlotButton" .. i]
+		if slot and slot.GetRegions then
+			for _, r in ipairs({ slot:GetRegions() }) do hideRegion(r) end
+		end
+	end
+	if _G.MultiCastActionBarFrame and MultiCastActionBarFrame.GetRegions then
+		for _, r in ipairs({ MultiCastActionBarFrame:GetRegions() }) do hideRegion(r) end
 	end
 	if custom then hideArt() return end
 	-- Le barre moderne tengono i loro pulsanti in .actionButtons: così prendiamo

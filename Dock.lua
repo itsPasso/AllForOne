@@ -285,6 +285,35 @@ local function putIn(frame, f, point)
 	end
 end
 
+-- Barra dei totem dello sciamano (il nome cambia tra le versioni del client):
+-- in un supporto suo, sopra le spell a sinistra, spostabile come gli altri.
+local TOTEM_FRAMES = { "MultiCastActionBarFrame", "TotemFrame", "TotemBar" }
+local function totemFrame()
+	for _, name in ipairs(TOTEM_FRAMES) do
+		local f = _G[name]
+		if f and type(f) == "table" and f.SetPoint then return f, name end
+	end
+end
+local function placeTotems(fallback)
+	local f = totemFrame()
+	if not f then return end
+	local w = math.max(120, (f.GetWidth and f:GetWidth()) or 200)
+	holder("Totem", "Totem", w, 40)
+	placeHolder("Totem", fallback)
+	putIn(f, holders.Totem, "BOTTOMLEFT")
+end
+ns.Command("totemdiag", "dove sono le barre dei totem (sciamano)", function()
+	for _, name in ipairs(TOTEM_FRAMES) do
+		local f = _G[name]
+		if f and type(f) == "table" and f.GetPoint then
+			local ok, p, rel, rp, x, y = pcall(f.GetPoint, f, 1)
+			ns.Print(name .. ": " .. (f:IsShown() and "visibile" or "nascosta") .. ", " .. tostring(p) .. " su " .. tostring(rel and rel.GetName and rel:GetName() or rel) .. " " .. tostring(x) .. "," .. tostring(y))
+		else
+			ns.Print(name .. ": non esiste")
+		end
+	end
+end)
+
 --------------------------------------------------------------------------------
 -- Chat a sinistra
 --------------------------------------------------------------------------------
@@ -352,6 +381,7 @@ function Console.Apply(full)
 	putIn(PetActionBar, holders.Pet, "BOTTOMLEFT")
 	putIn(StanceBar, holders.Stance, "BOTTOMRIGHT")
 	putIn(BuffFrame, holders.Buffs, "TOPRIGHT")
+	placeTotems({ "BOTTOMLEFT", UIParent, "BOTTOM", -(m.inner + m.groupW), m.top + 40 })
 	putIn(DebuffFrame, holders.Debuffs, "TOPRIGHT")
 	placeMinimap(m)
 	hookMinimap()
@@ -515,6 +545,7 @@ function Console.ApplyB(full)
 	putIn(PetActionBar, holders.Pet, "BOTTOMLEFT")
 	putIn(StanceBar, holders.Stance, "BOTTOMRIGHT")
 	putIn(BuffFrame, holders.Buffs, "TOPRIGHT")
+	placeTotems({ "BOTTOMLEFT", UIParent, "BOTTOM", -(m.groupW + m.gap), m.top + 40 })
 	putIn(DebuffFrame, holders.Debuffs, "TOPRIGHT")
 	-- Barre del famiglio e delle posture: a metà fuori dal combattimento,
 	-- come le spell.
@@ -522,7 +553,7 @@ function Console.ApplyB(full)
 		Console.petFader = C_Timer.NewTicker(0.35, function()
 			if not Console.IsB() or ns.db.bars.oocFade == false then return end
 			local active = not ns.db.locked or (ns.Bars and ns.Bars.Active and ns.Bars.Active())
-			for _, bar in ipairs({ PetActionBar, StanceBar }) do
+			for _, bar in ipairs({ PetActionBar, StanceBar, (totemFrame()) }) do
 				if bar and bar.SetAlpha then
 					local over = bar:IsMouseOver(4, -4, -4, 4)
 					bar:SetAlpha((active or over) and 1 or 0.5)
