@@ -116,25 +116,8 @@ function Theme.TitleFont(fs, size)
 	end
 end
 
--- Due soli stili, sempre uguali qualunque sia la misura:
---  * finestre con titolo (opzioni, borse, dettagli quest...): la cornice di
---    metallo delle finestre di Blizzard, la stessa del riquadro Party;
---  * tutti gli altri pannelli (tracker, navigatore, barra in alto, chat,
---    menu): un bordo dorato fisso di 3 pixel, nero fuori, oro, ombra dentro.
---    Non si scala e non sfora mai, va bene da 20 pixel in su.
-local function metalEdge(frame, layout)
-	if not (NineSliceUtil and NineSliceUtil.ApplyLayoutByName) then return false end
-	local ok, f = pcall(CreateFrame, "Frame", nil, frame, "NineSlicePanelTemplate")
-	if not ok or not f then return false end
-	f:SetAllPoints()
-	f:SetFrameLevel(frame:GetFrameLevel())
-	local applied = pcall(NineSliceUtil.ApplyLayoutByName, f, layout)
-	if not applied then f:Hide() return false end
-	f:EnableMouse(false)
-	frame.afoEdge = f
-	return true
-end
-
+-- Un solo stile per tutto, finestre comprese: bordo dorato fisso di 3 pixel
+-- (nero fuori, oro, ombra dentro). Non si scala e non sfora mai.
 Theme.EDGE = 3 -- spessore del bordo dorato: il contenuto va tenuto dentro
 
 local function goldEdge(frame)
@@ -166,7 +149,6 @@ end
 
 function Theme.WowEdge(frame, kind)
 	if frame.afoEdge then return true end
-	if kind == "metal" and metalEdge(frame, "ButtonFrameTemplateNoPortrait") then return true end
 	return goldEdge(frame)
 end
 
