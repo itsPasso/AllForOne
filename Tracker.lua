@@ -182,6 +182,290 @@ local function openInQuestLog(questID)
 end
 
 --------------------------------------------------------------------------------
+-- Tasto destro su una quest: menu (naviga, dettagli, obiettivi, condividi,
+-- abbandona). I dettagli stanno in una finestra nostra: aprire il registro
+-- di Blizzard dal codice di un add-on su Forever lo manda in errore.
+--------------------------------------------------------------------------------
+
+local function logIndex(questID)
+	return C_QuestLog.GetLogIndexForQuestID and Safe.Call(C_QuestLog.GetLogIndexForQuestID, questID)
+end
+
+local function selectQuest(questID)
+	if C_QuestLog.SetSelectedQuest then Safe.Call(C_QuestLog.SetSelectedQuest, questID) end
+	local idx = logIndex(questID)
+	if idx and SelectQuestLogEntry then pcall(SelectQuestLogEntry, idx) end
+	return idx
+end
+
+local function findQuest(questID)
+	for _, q in ipairs(quests) do
+		if q.questID == questID then return q end
+	end
+end
+
+-- Testo della quest: descrizione e "cosa fare" (il riassunto degli obiettivi).
+local function questText(questID)
+	local idx = selectQuest(questID)
+	if not GetQuestLogQuestText then return end
+	local ok, desc, objectives = pcall(GetQuestLogQuestText, idx)
+	if ok then return desc, objectives end
+end
+
+local function shareQuest(questID)
+	if not (IsInGroup and IsInGroup()) then
+		ns.Print("per condividere una quest devi essere in gruppo.")
+		return
+	end
+	if C_QuestLog.IsPushableQuest and not Safe.Call(C_QuestLog.IsPushableQuest, questID) then
+		ns.Print("questa quest non si può condividere.")
+		return
+	end
+	selectQuest(questID)
+	if QuestLogPushQuest then pcall(QuestLogPushQuest) end
+end
+
+StaticPopupDialogs["AFO_ABANDON_QUEST"] = {
+	text = "Abbandonare la quest \"%s\"?\nGli oggetti della quest andranno persi.",
+	button1 = "Abbandona",
+	button2 = "Annulla",
+	OnAccept = function(_, questID)
+		selectQuest(questID)
+		if C_QuestLog.SetAbandonQuest then
+			Safe.Call(C_QuestLog.SetAbandonQuest)
+			Safe.Call(C_QuestLog.AbandonQuest)
+		elseif SetAbandonQuest then
+			pcall(SetAbandonQuest)
+			pcall(AbandonQuest)
+		end
+		if Nav.IsQuest(questID) then Nav.Clear() end
+		Tracker.Refresh()
+	end,
+	timeout = 0, whileDead = true, hideOnEscape = true, showAlert = true,
+}
+
+-- Finestra dei dettagli.
+local details
+
+local function buildDetails()
+	local f = CreateFrame("Frame", "AFOQuestDetails", UIParent)
+	f:SetSize(400, 440)
+	f:SetPoint("CENTER", -200, 40)
+	f:SetFrameStrata("DIALOG")
+	f:SetClampedToScreen(true)
+	f:EnableMouse(true)
+	f:SetMovable(true)
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStop", f.StopMovingOrSizing)
+	Theme.Window(f, 26)
+	tinsert(UISpecialFrames, "AFOQuestDetails")
+
+	f.title = f:CreateFontString(nil, "OVERLAY")
+	Theme.TitleFont(f.title, 14)
+	f.title:SetPoint("TOPLEFT", 10, -7)
+	f.title:SetPoint("RIGHT", -30, 0)
+	f.title:SetJustifyH("LEFT")
+	f.title:SetWordWrap(false)
+
+	local close = CreateFrame("Button", nil, f)
+	close:SetSize(22, 22)
+	close:SetPoint("TOPRIGHT", -4, -2)
+	local x = close:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(x, 14, "")
+	x:SetPoint("CENTER")
+	x:SetText("x")
+	close:SetScript("OnClick", function() f:Hide() end)
+
+	local sc = CreateFrame("ScrollFrame", nil, f)
+	sc:SetPoint("TOPLEFT", 12, -34)
+	sc:SetPoint("BOTTOMRIGHT", -12, 44)
+	sc:EnableMouseWheel(true)
+	sc:SetScript("OnMouseWheel", function(self, delta)
+		local max = self:GetVerticalScrollRange()
+		self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - delta * 40)))
+	end)
+	local body = CreateFrame("Frame", nil, sc)
+	body:SetSize(376, 1)
+	sc:SetScrollChild(body)
+	f.scroll, f.body = sc, body
+
+	f.text = body:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(f.text, 12, "")
+	f.text:SetPoint("TOPLEFT", 0, 0)
+	f.text:SetWidth(370)
+	f.text:SetJustifyH("LEFT")
+	f.text:SetJustifyV("TOP")
+	f.text:SetSpacing(2)
+
+	-- Link a Wowhead da copiare (Ctrl+C).
+	local label = f:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(label, 11, "")
+	local m = Theme.colors.muted
+	label:SetTextColor(m[1], m[2], m[3])
+	label:SetPoint("BOTTOMLEFT", 12, 16)
+	label:SetText("Wowhead:")
+	local link = CreateFrame("EditBox", nil, f)
+	link:SetAutoFocus(false)
+	link:SetHeight(20)
+	link:SetPoint("LEFT", label, "RIGHT", 6, 0)
+	link:SetPoint("RIGHT", f, "RIGHT", -12, 0)
+	Theme.SetFont(link, 11, "")
+	local bg = link:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0, 0, 0, 0.35)
+	link:SetTextInsets(6, 6, 0, 0)
+	link:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	link:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+	link:SetScript("OnTextChanged", function(self, user)
+		if user and self.url then self:SetText(self.url) self:HighlightText() end
+	end)
+	f.link = link
+	f:Hide()
+	details = f
+end
+
+function Tracker.ShowDetails(questID)
+	if not details then buildDetails() end
+	local q = findQuest(questID)
+	if not q then return end
+	local desc, todo = questText(questID)
+	local H = Theme.Hex
+	local head = H(Theme.colors.accent)
+	local lines = {}
+	local info = {}
+	if q.level and q.level > 0 then info[#info + 1] = "Livello " .. q.level end
+	if q.zone then info[#info + 1] = q.zone end
+	if distances[questID] then info[#info + 1] = Theme.Distance(distances[questID]) end
+	if #info > 0 then lines[#lines + 1] = H(Theme.colors.muted) .. table.concat(info, "  ·  ") .. "|r\n" end
+	lines[#lines + 1] = head .. "Obiettivi|r"
+	if q.complete then
+		lines[#lines + 1] = H(Theme.colors.done) .. "Completa: torna a consegnarla.|r"
+	elseif #q.objectives == 0 then
+		lines[#lines + 1] = "-"
+	else
+		for _, o in ipairs(q.objectives) do
+			local c = o.finished and Theme.colors.done or Theme.colors.text
+			lines[#lines + 1] = H(c) .. "- " .. o.text .. "|r"
+		end
+	end
+	if todo and todo ~= "" then
+		lines[#lines + 1] = "\n" .. head .. "Cosa fare|r"
+		lines[#lines + 1] = todo
+	end
+	if desc and desc ~= "" then
+		lines[#lines + 1] = "\n" .. head .. "Descrizione|r"
+		lines[#lines + 1] = H(Theme.colors.muted) .. desc .. "|r"
+	end
+	details.title:SetText(q.title)
+	details.text:SetText(table.concat(lines, "\n"))
+	details.body:SetHeight(math.ceil(details.text:GetStringHeight()) + 8)
+	details.scroll:SetVerticalScroll(0)
+	local url = "https://www.wowhead.com/classic/quest=" .. questID
+	details.link.url = url
+	details.link:SetText(url)
+	details.link:SetCursorPosition(0)
+	details:Show()
+end
+
+-- Il menu.
+local qmenu, qmenuRows = nil, {}
+
+local function buildQuestMenu()
+	qmenu = CreateFrame("Frame", "AFOQuestMenu", UIParent)
+	qmenu:SetFrameStrata("DIALOG")
+	qmenu:SetClampedToScreen(true)
+	qmenu:EnableMouse(true)
+	Theme.Panel(qmenu, { 0.05, 0.06, 0.08, 0.97 })
+	tinsert(UISpecialFrames, "AFOQuestMenu")
+	qmenu.title = Theme.Text(qmenu, 12, Theme.colors.text)
+	Theme.SetFont(qmenu.title, 12, "", true)
+	qmenu.title:SetPoint("TOPLEFT", 10, -8)
+	qmenu.title:SetPoint("RIGHT", -10, 0)
+	qmenu.title:SetJustifyH("LEFT")
+	qmenu.title:SetWordWrap(false)
+	-- Chiude quando clicchi altrove.
+	qmenu:SetScript("OnUpdate", function(self)
+		if (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")) and not self:IsMouseOver()
+			and GetTime() > (self.openedAt or 0) + 0.2 then
+			self:Hide()
+		end
+	end)
+end
+
+local function menuRow(i)
+	local row = qmenuRows[i]
+	if row then return row end
+	row = CreateFrame("Button", nil, qmenu)
+	row:SetHeight(20)
+	local hl = row:CreateTexture(nil, "BACKGROUND")
+	hl:SetTexture(Theme.white)
+	hl:SetVertexColor(1, 1, 1, 0.07)
+	hl:SetAllPoints()
+	hl:Hide()
+	row.text = Theme.Text(row, 12)
+	row.text:SetPoint("LEFT", 10, 0)
+	row:SetScript("OnEnter", function() hl:Show() end)
+	row:SetScript("OnLeave", function() hl:Hide() end)
+	row:SetScript("OnClick", function(self)
+		qmenu:Hide()
+		if self.fn then self.fn() end
+	end)
+	qmenuRows[i] = row
+	return row
+end
+
+function Tracker.QuestMenu(questID, anchor)
+	local q = findQuest(questID)
+	if not q then return end
+	if not qmenu then buildQuestMenu() end
+	if qmenu:IsShown() and qmenu.questID == questID then qmenu:Hide() return end
+	qmenu.questID = questID
+	qmenu.title:SetText(q.title)
+	local navigating = Nav.IsQuest(questID)
+	local grouped = IsInGroup and IsInGroup()
+	local items = {
+		{ navigating and "Spegni la freccia" or "Portami qui (freccia)", function()
+			if navigating then Nav.Clear() else Tracker.NavigateQuest(questID) end
+		end },
+		{ "Dettagli: cosa fare", function() Tracker.ShowDetails(questID) end },
+		{ ns.char.collapsed[questID] and "Mostra gli obiettivi" or "Nascondi gli obiettivi", function()
+			ns.char.collapsed[questID] = not ns.char.collapsed[questID] or nil
+			Tracker.Render()
+		end },
+		{ "Condividi con il gruppo", function() shareQuest(questID) end, not grouped },
+		{ "Abbandona la quest", function()
+			StaticPopup_Show("AFO_ABANDON_QUEST", q.title, nil, questID)
+		end, false, Theme.colors.failed },
+	}
+	local y = 28
+	for i, it in ipairs(items) do
+		local row = menuRow(i)
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", 4, -y)
+		row:SetPoint("RIGHT", qmenu, "RIGHT", -4, 0)
+		row.text:SetText(it[1])
+		local c = it[3] and Theme.colors.muted or it[4] or Theme.colors.text
+		row.text:SetTextColor(c[1], c[2], c[3])
+		row.fn = (not it[3]) and it[2] or nil
+		row:Show()
+		y = y + 20
+	end
+	for i = #items + 1, #qmenuRows do qmenuRows[i]:Hide() end
+	qmenu:SetSize(220, y + 6)
+	qmenu:ClearAllPoints()
+	if anchor then
+		qmenu:SetPoint("TOPRIGHT", anchor, "TOPLEFT", -6, 0)
+	else
+		local s = UIParent:GetEffectiveScale()
+		local cx, cy = GetCursorPosition()
+		qmenu:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", cx / s, cy / s)
+	end
+	qmenu.openedAt = GetTime()
+	qmenu:Show()
+end
+
+--------------------------------------------------------------------------------
 -- Righe
 --------------------------------------------------------------------------------
 
@@ -193,7 +477,7 @@ local function rowOnEnter(self)
 		if self.data.zone then GameTooltip:AddLine(self.data.zone, 0.7, 0.7, 0.7) end
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine("Click: navigazione GPS", 0.35, 0.82, 1)
-		GameTooltip:AddLine("Tasto destro: apri/chiudi obiettivi", 0.8, 0.8, 0.8)
+		GameTooltip:AddLine("Tasto destro: menu (dettagli, condividi, abbandona...)", 0.8, 0.8, 0.8)
 		GameTooltip:AddLine("Shift + click: seleziona nel registro missioni", 0.8, 0.8, 0.8)
 		GameTooltip:Show()
 	end
@@ -217,8 +501,7 @@ local function rowOnClick(self, button)
 	local d = self.data
 	if self.kind == "quest" then
 		if button == "RightButton" then
-			ns.char.collapsed[d.questID] = not ns.char.collapsed[d.questID] or nil
-			Tracker.Render()
+			Tracker.QuestMenu(d.questID, self)
 		elseif IsShiftKeyDown() then
 			openInQuestLog(d.questID)
 		elseif Nav.IsQuest(d.questID) and not Nav.target.objectiveIndex then
@@ -227,7 +510,7 @@ local function rowOnClick(self, button)
 			Tracker.NavigateQuest(d.questID)
 		end
 	elseif self.kind == "objective" then
-		if button == "RightButton" then return end
+		if button == "RightButton" then Tracker.QuestMenu(d.questID, self) return end
 		if Nav.IsQuest(d.questID) and Nav.target.objectiveIndex == d.index then
 			Nav.Clear()
 		else
