@@ -84,10 +84,7 @@ local function build()
 
 	-- TGA: il formato che il client carica sempre. Se per qualsiasi motivo
 	-- non si carica, usiamo la freccia della minimappa di Blizzard.
-	-- Tema oro: la freccia della minimappa di Blizzard.
-	if Theme.style == "oro" then
-		arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
-	elseif arrow:SetTexture(ns.mediaPath .. "Arrow.tga") == false then
+	if arrow:SetTexture(ns.mediaPath .. "Arrow.tga") == false then
 		arrow:SetTexture("Interface\\Minimap\\MinimapArrow")
 	end
 	arrow:SetSize(62, 62)

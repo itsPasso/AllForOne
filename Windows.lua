@@ -1146,6 +1146,34 @@ ns.OnLogin(function()
 end)
 
 -- Diagnostica: /afo atlanti NomeFrame  -> elenco degli atlas visibili dentro.
+-- Diagnostica: tutte le texture (atlas o file, con coordinate) di un frame,
+-- salvate in AllForOneDB.dump per leggerle fuori dal gioco dopo /reload.
+ns.Command("texdump", "<frame>  salva le texture di un frame (per lo stile)", function(arg)
+	local name = arg and arg:match("^%s*(%S+)")
+	local f = name and _G[name]
+	if not f then ns.Print("frame non trovato") return end
+	local out = {}
+	local function walk(fr, path, d)
+		if d > 10 then return end
+		if fr.layoutType then out[#out + 1] = path .. " layoutType=" .. tostring(fr.layoutType) end
+		for _, r in ipairs({ fr:GetRegions() }) do
+			if r:GetObjectType() == "Texture" then
+				local at = r.GetAtlas and r:GetAtlas()
+				local file = r.GetTexture and r:GetTexture()
+				local w, h = r:GetSize()
+				local l, t2, _, _, _, _, rr, b = r:GetTexCoord()
+				out[#out + 1] = string.format("%s [%s] %s atlas=%s file=%s size=%dx%d tc=%.3f,%.3f,%.3f,%.3f shown=%s",
+					path, tostring(r:GetDrawLayer()), tostring(r.GetDebugName and r:GetDebugName() or ""), tostring(at), tostring(file),
+					w or 0, h or 0, l or 0, t2 or 0, rr or 0, b or 0, tostring(r:IsShown()))
+			end
+		end
+		for i, c in ipairs({ fr:GetChildren() }) do walk(c, path .. "/" .. (c:GetName() or tostring(i)), d + 1) end
+	end
+	walk(f, name, 1)
+	ns.db.dump = out
+	ns.Print(#out .. " righe salvate: /reload per scriverle su disco.")
+end)
+
 ns.Command("atlanti", "elenca gli atlas visibili in un frame (per lo stile)", function(arg)
 	local f = arg and _G[arg:match("^%s*(%S+)") or ""]
 	if arg == "mouse" or arg == "" then

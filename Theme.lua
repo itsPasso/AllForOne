@@ -122,8 +122,27 @@ local WOW_EDGES = {
 	tooltip = { file = "Interface\\Tooltips\\UI-Tooltip-Border", size = 14, out = 3, color = { 0.86, 0.72, 0.44 } },
 	dialog  = { file = "Interface\\DialogFrame\\UI-DialogBox-Border", size = 24, out = 5 },
 }
+-- Cornice di metallo brunito delle finestre moderne di Blizzard (la stessa
+-- del riquadro Party): a 9 parti, si adatta a ogni misura.
+local function metalEdge(frame)
+	if not (NineSliceUtil and NineSliceUtil.ApplyLayoutByName) then return false end
+	local ok, f = pcall(CreateFrame, "Frame", nil, frame, "NineSlicePanelTemplate")
+	if not ok or not f then return false end
+	f:SetAllPoints()
+	f:SetFrameLevel(frame:GetFrameLevel())
+	local applied = pcall(NineSliceUtil.ApplyLayoutByName, f, "ButtonFrameTemplateNoPortrait")
+	if not applied then f:Hide() return false end
+	f:EnableMouse(false)
+	frame.afoEdge = f
+	return true
+end
+
 function Theme.WowEdge(frame, kind)
 	if frame.afoEdge then return true end
+	if kind == "metal" then
+		if metalEdge(frame) then return true end
+		kind = "dialog"
+	end
 	if not BackdropTemplateMixin then return false end
 	local e = WOW_EDGES[kind or "tooltip"]
 	local ok, f = pcall(CreateFrame, "Frame", nil, frame, "BackdropTemplate")
@@ -296,7 +315,7 @@ function Theme.Grain(frame, layer, sub, alpha)
 	-- Tema oro: la trama di marmo scuro delle finestre di Blizzard (file del
 	-- gioco), tinta di bruno. Se non c'è, la nostra grana.
 	if Theme.style == "oro" then
-		local ok, res = pcall(g.SetTexture, g, "Interface\\FrameGeneral\\UI-Background-Marble", "REPEAT", "REPEAT")
+		local ok, res = pcall(g.SetTexture, g, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT")
 		if ok and res ~= false and g:GetTexture() then
 			g:SetHorizTile(true)
 			g:SetVertTile(true)
@@ -383,7 +402,7 @@ function Theme.Window(frame, titleHeight)
 		sep:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT")
 		sep:SetHeight(1)
 	end
-	if not (Theme.style == "oro" and Theme.WowEdge(frame, "dialog")) then Theme.Bevel(frame, 0.08) end
+	if not (Theme.style == "oro" and Theme.WowEdge(frame, "metal")) then Theme.Bevel(frame, 0.08) end
 	Theme.Grain(frame, "BACKGROUND", -5, 0.9)
 	Theme.Shadow(frame)
 	return frame
