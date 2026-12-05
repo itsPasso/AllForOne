@@ -207,6 +207,13 @@ end
 local function rowOnClick(self, button)
 	-- Appena trascinata per spostare la lista: niente click.
 	if self.dragged then self.dragged = nil return end
+	-- Se tra pressione e rilascio il mouse si è mosso è uno spostamento, non un click.
+	if self.downX then
+		local x, y = GetCursorPosition()
+		local moved = math.abs(x - self.downX) + math.abs(y - self.downY)
+		self.downX, self.downY = nil, nil
+		if moved > 8 then return end
+	end
 	local d = self.data
 	if self.kind == "quest" then
 		if button == "RightButton" then
@@ -236,6 +243,9 @@ local function createRow()
 	row:SetScript("OnLeave", rowOnLeave)
 	row:SetScript("OnClick", rowOnClick)
 	-- Shift + trascina su una missione sposta tutta la lista, come dal titolo.
+	row:HookScript("OnMouseDown", function(self)
+		self.downX, self.downY = GetCursorPosition()
+	end)
 	row:RegisterForDrag("LeftButton")
 	row:SetScript("OnDragStart", function(self)
 		if not ns.db.locked or IsShiftKeyDown() then
