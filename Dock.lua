@@ -264,8 +264,24 @@ local function placeHolder(key, fallback)
 	ns.RestorePoint(holders[key], saved, fallback)
 end
 
+-- In combattimento i pezzi protetti non si possono spostare: ci riproviamo
+-- appena finisce (prima restavano dove li aveva messi il gioco).
+local function canMove(frame)
+	if not InCombatLockdown() then return true end
+	local ok, prot = pcall(frame.IsProtected, frame)
+	return ok and not prot
+end
+
 local function putIn(frame, f, point)
-	if not frame or InCombatLockdown() then return end
+	if not frame then return end
+	if not canMove(frame) then
+		blizzIn[frame] = { f, point }
+		if not frame.afoPending then
+			frame.afoPending = true
+			ns.AfterCombat(function() frame.afoPending = nil putIn(frame, f, point) end)
+		end
+		return
+	end
 	blizzIn[frame] = { f, point }
 	applying = true
 	pcall(function()
@@ -279,7 +295,7 @@ local function putIn(frame, f, point)
 			if applying or not ns.db.console.enabled then return end
 			C_Timer.After(0, function()
 				local s = blizzIn[self]
-				if s and not InCombatLockdown() then putIn(self, s[1], s[2]) end
+				if s then putIn(self, s[1], s[2]) end
 			end)
 		end)
 	end
@@ -300,6 +316,13 @@ local function placeTotems(fallback)
 	local w = math.max(120, (f.GetWidth and f:GetWidth()) or 200)
 	holder("Totem", "Totem", w, 40)
 	placeHolder("Totem", fallback)
+	-- Il gioco riposiziona i totem quando entri in combattimento: segnandoli
+	-- come "messi dal giocatore" la maggior parte dei suoi riordini li salta.
+	pcall(function()
+		f.ignoreFramePositionManager = true
+		if f.SetMovable then f:SetMovable(true) end
+		if f.SetUserPlaced then f:SetUserPlaced(true) end
+	end)
 	putIn(f, holders.Totem, "BOTTOMLEFT")
 end
 ns.Command("totemdiag", "dove sono le barre dei totem (sciamano)", function()
