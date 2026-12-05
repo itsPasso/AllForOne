@@ -7,8 +7,7 @@
 --   * Pulsanti attorno alla minimappa (Questie, BugSack, OneForAll,
 --     OpenMap...): nascosti e raccolti nel pulsante "Add-on" della barra dei
 --     menu, con lo stesso click e lo stesso tooltip di prima.
---   * Journey e OpenMap fanno cose che All For One fa già (guide con
---     freccia, mappa): se l'opzione è accesa vengono disattivati per questo
+--   * Journey fa cose che All For One fa già (guide con freccia): se l'opzione è accesa vengono disattivati per questo
 --     personaggio dal prossimo /reload. Si riattivano dalla lista AddOns.
 --------------------------------------------------------------------------------
 
@@ -18,7 +17,8 @@ local Safe, Theme = ns.Safe, ns.Theme
 local Int = {}
 ns.Integrations = Int
 
-local DUPLICATES = { "Journey", "OpenMap" }
+-- OpenMap resta: la sua mappa grande si sposta, si ingrandisce e si trascina.
+local DUPLICATES = { "Journey" }
 local EXTRA_BUTTONS = { "OpenMapMinimapButton" }
 
 --------------------------------------------------------------------------------
@@ -246,7 +246,7 @@ local function disableDuplicates()
 			-- un timer no.
 			if StaticPopupDialogs and StaticPopup_Show and not InCombatLockdown() then
 				StaticPopupDialogs.AFO_RELOAD_DUPLICATES = StaticPopupDialogs.AFO_RELOAD_DUPLICATES or {
-					text = "All For One ha spento %s, che fanno cose che fa già lui (guide con bussola, mappa).\n\nRicarica l'interfaccia per toglierli dallo schermo.",
+					text = "All For One ha spento %s, che fa cose che fa già lui (guide con bussola).\n\nRicarica l'interfaccia per toglierlo dallo schermo.",
 					button1 = "Ricarica ora",
 					button2 = "Dopo",
 					OnAccept = function() ReloadUI() end,
@@ -262,7 +262,23 @@ end
 -- Avvio
 --------------------------------------------------------------------------------
 
+-- Le versioni 0.37.3-0.37.4 spegnevano anche OpenMap: lo riaccendiamo una volta.
+local function restoreOpenMap()
+	if ns.char.openMapRestored then return end
+	ns.char.openMapRestored = true
+	if not (C_AddOns and C_AddOns.EnableAddOn and C_AddOns.GetAddOnEnableState) then return end
+	local me = UnitGUID("player")
+	local state = Safe.Call(C_AddOns.GetAddOnEnableState, "OpenMap", me)
+	if state == 0 then
+		Safe.Call(C_AddOns.EnableAddOn, "OpenMap", me)
+		C_Timer.After(6, function()
+			ns.Print("ho riacceso OpenMap (mappa grande che si sposta e si ingrandisce): torna dal prossimo /reload.")
+		end)
+	end
+end
+
 ns.OnLogin(function()
+	pcall(restoreOpenMap)
 	hideQuestieTracker()
 	scanMinimapButtons()
 	disableDuplicates()
@@ -289,7 +305,7 @@ ns.Toggle("Add-on", "Raccogli i pulsanti della minimappa nel menu Add-on", "inte
 		if v then scanMinimapButtons() else ns.Print("Serve /reload per rivederli sulla minimappa.") end
 	end)
 ns.Option({
-	section = "Add-on", label = "Disattiva gli add-on doppioni (Journey, OpenMap)",
+	section = "Add-on", label = "Disattiva gli add-on doppioni (Journey)",
 	get = function() return ns.db.integration.disableDuplicates end,
 	set = function(v)
 		ns.db.integration.disableDuplicates = v
