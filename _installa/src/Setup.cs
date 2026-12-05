@@ -622,7 +622,9 @@ namespace AllForOneSetup
 			}
 			var m = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.zip)\"");
 			if (!m.Success) throw new Exception("non trovo lo zip dell'ultima versione su GitHub");
-			string tmp = Path.Combine(Path.GetTempPath(), "afo-setup-" + Guid.NewGuid().ToString("N"));
+			// Cartella di lavoro accanto agli add-on, sullo stesso disco: Directory.Move
+			// non sposta da un disco all'altro (TEMP sta su C:, il gioco magari su D:).
+			string tmp = Path.Combine(addons, ".afo-setup-" + Guid.NewGuid().ToString("N"));
 			Directory.CreateDirectory(tmp);
 			try
 			{
@@ -644,7 +646,16 @@ namespace AllForOneSetup
 					if (Directory.Exists(old)) Directory.Delete(old, true);
 					Directory.Move(dst, old);
 				}
-				Directory.Move(src, dst);
+				try
+				{
+					Directory.Move(src, dst);
+				}
+				catch
+				{
+					if (Directory.Exists(dst + ".old") && !Directory.Exists(dst)) Directory.Move(dst + ".old", dst);
+					throw;
+				}
+				try { if (Directory.Exists(dst + ".old")) Directory.Delete(dst + ".old", true); } catch { }
 			}
 			finally
 			{
