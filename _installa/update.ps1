@@ -65,6 +65,18 @@ function Test-ForeverFolder($dir) {
     return $false
 }
 
+# Le installazioni vecchie lanciano powershell.exe direttamente e a ogni
+# avvio lampeggia una finestra nera: si passa a conhost --headless, che non
+# ne apre nessuna.
+try {
+    $task = Get-ScheduledTask -TaskName 'All For One - aggiorna add-on' -ErrorAction SilentlyContinue
+    $act = if ($task) { $task.Actions | Select-Object -First 1 }
+    if ($act -and $act.Execute -eq 'powershell.exe') {
+        $new = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless powershell.exe ' + $act.Arguments)
+        Set-ScheduledTask -TaskName $task.TaskName -Action $new | Out-Null
+    }
+} catch { }
+
 $headers = @{ 'User-Agent' = 'AFO-Updater'; 'Accept' = 'application/vnd.github+json' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 

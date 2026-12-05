@@ -533,7 +533,7 @@ namespace AllForOneSetup
 			if (auto)
 			{
 				string ps =
-					"$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + updScript.Replace("'", "''") + "\"';" +
+					"$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + updScript.Replace("'", "''") + "\"';" +
 					"$t = @((New-ScheduledTaskTrigger -AtLogOn -User \"$env:USERDOMAIN\\$env:USERNAME\"), (New-ScheduledTaskTrigger -Daily -At '18:00'));" +
 					"$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries;" +
 					"Register-ScheduledTask -TaskName '" + TaskName + "' -Action $a -Trigger $t -Settings $s -Description 'Aggiorna gli add-on di WoW Forever usati da All For One' -Force | Out-Null";
