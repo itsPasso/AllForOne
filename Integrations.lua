@@ -227,13 +227,16 @@ local function disableDuplicates()
 	if not ns.db.integration.disableDuplicates then return end
 	if not (C_AddOns and C_AddOns.DisableAddOn and C_AddOns.IsAddOnLoaded) then return end
 	local turnedOff = {}
-	local me = UnitName("player")
+	-- Questo client vuole il GUID del personaggio (col nome non spegne niente).
+	local me = UnitGUID("player")
 	for _, name in ipairs(DUPLICATES) do
 		local loaded = Safe.Call(C_AddOns.IsAddOnLoaded, name)
 		local state = C_AddOns.GetAddOnEnableState and Safe.Call(C_AddOns.GetAddOnEnableState, name, me)
 		if loaded or (state and state > 0) then
 			Safe.Call(C_AddOns.DisableAddOn, name, me)
-			turnedOff[#turnedOff + 1] = name
+			local after = C_AddOns.GetAddOnEnableState and Safe.Call(C_AddOns.GetAddOnEnableState, name, me)
+			-- Solo se si è spento davvero: altrimenti la finestra tornerebbe a ogni avvio.
+			if after == 0 or after == false then turnedOff[#turnedOff + 1] = name end
 		end
 	end
 	if #turnedOff > 0 then
@@ -291,7 +294,7 @@ ns.Option({
 	set = function(v)
 		ns.db.integration.disableDuplicates = v
 		if not v and C_AddOns and C_AddOns.EnableAddOn then
-			for _, name in ipairs(DUPLICATES) do Safe.Call(C_AddOns.EnableAddOn, name, UnitName("player")) end
+			for _, name in ipairs(DUPLICATES) do Safe.Call(C_AddOns.EnableAddOn, name, UnitGUID("player")) end
 			ns.Print("riattivati: tornano dal prossimo /reload.")
 		end
 	end,
