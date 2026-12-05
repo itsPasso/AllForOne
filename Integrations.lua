@@ -239,6 +239,18 @@ local function disableDuplicates()
 	if #turnedOff > 0 then
 		C_Timer.After(5, function()
 			ns.Print(table.concat(turnedOff, " e ") .. " fanno cose che All For One fa già: li ho disattivati per questo personaggio, dal prossimo /reload spariscono. Per riaverli: /afo opzioni, sezione Add-on.")
+			-- Un pulsante per ricaricare subito: il click del giocatore può farlo,
+			-- un timer no.
+			if StaticPopupDialogs and StaticPopup_Show and not InCombatLockdown() then
+				StaticPopupDialogs.AFO_RELOAD_DUPLICATES = StaticPopupDialogs.AFO_RELOAD_DUPLICATES or {
+					text = "All For One ha spento %s, che fanno cose che fa già lui (guide con bussola, mappa).\n\nRicarica l'interfaccia per toglierli dallo schermo.",
+					button1 = "Ricarica ora",
+					button2 = "Dopo",
+					OnAccept = function() ReloadUI() end,
+					timeout = 0, whileDead = true, hideOnEscape = true,
+				}
+				StaticPopup_Show("AFO_RELOAD_DUPLICATES", table.concat(turnedOff, " e "))
+			end
 		end)
 	end
 end
