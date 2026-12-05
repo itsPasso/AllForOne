@@ -153,6 +153,14 @@ namespace AllForOneSetup
 			};
 			b.FlatAppearance.BorderColor = primary ? Colors.Accent : Colors.Edge;
 			b.FlatAppearance.BorderSize = 1;
+			// Con FlatStyle.Flat Windows non ingrigisce il pulsante spento: lo facciamo noi.
+			b.EnabledChanged += delegate
+			{
+				b.BackColor = !b.Enabled ? Colors.Panel : (primary ? Colors.Accent : Colors.Panel);
+				b.ForeColor = !b.Enabled ? Colors.Muted : (primary ? Color.FromArgb(20, 16, 30) : Colors.Text);
+				b.FlatAppearance.BorderColor = !b.Enabled ? Colors.Edge : (primary ? Colors.Accent : Colors.Edge);
+				b.Cursor = b.Enabled ? Cursors.Hand : Cursors.Default;
+			};
 			return b;
 		}
 

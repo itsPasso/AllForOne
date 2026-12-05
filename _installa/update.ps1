@@ -11,6 +11,9 @@
 
 param([switch]$Rilanciato)
 $ErrorActionPreference = 'Stop'
+# Senza questo PowerShell 5 disegna la barra di avanzamento a ogni pezzo
+# scaricato o estratto e rende i download grossi (OpenMap, Questie) lentissimi.
+$ProgressPreference = 'SilentlyContinue'
 $root    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $addons  = Join-Path (Split-Path -Parent $root) 'Interface\AddOns'
 $state   = Join-Path $root 'state.json'
@@ -112,6 +115,7 @@ function Install-Zip($label, $url) {
     $out  = Join-Path $work 'x'
     New-Item -ItemType Directory -Force $out | Out-Null
     try {
+        Write-Host "scarico $label..."
         Invoke-WebRequest -Uri $url -OutFile $zip -Headers @{ 'User-Agent' = 'AFO-Updater' } -TimeoutSec 300 -UseBasicParsing
         Expand-Archive -Path $zip -DestinationPath $out -Force
         $folders = Get-ChildItem -Path $out -Directory
@@ -173,7 +177,8 @@ foreach ($repo in $repos) {
         $zip  = Join-Path $work 'pkg.zip'
         $out  = Join-Path $work 'x'
         New-Item -ItemType Directory -Force $out | Out-Null
-        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -Headers $headers -TimeoutSec 300
+        Write-Host "scarico $repo $tag..."
+        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -Headers $headers -TimeoutSec 300 -UseBasicParsing
         Expand-Archive -Path $zip -DestinationPath $out -Force
 
         $folders = Get-ChildItem -Path $out -Directory
