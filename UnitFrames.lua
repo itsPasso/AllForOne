@@ -1123,11 +1123,12 @@ end
 function Arcs.Build()
 	if ns.db.variant ~= "B" or arcs.L then return end
 	if InCombatLockdown() then ns.AfterCombat(Arcs.Build) return end
-	-- Tema oro: archi piatti, senza la sfumatura a rilievo.
+	-- Tema oro: archi piatti, senza la sfumatura a rilievo né le punte sfumate.
 	if Theme.style == "oro" then
 		ARC_TEX.L = Theme.media .. "ArcLFlat.tga"
 		ARC_TEX.R = Theme.media .. "ArcRFlat.tga"
 		ARC_TEX.P = Theme.media .. "BarSlantFlat.tga"
+		ARC_TEX.Q = Theme.media .. "ShadowFlat.tga"
 	end
 	local L = buildArc("L", "player")
 	local R = buildArc("R", "target")

@@ -422,8 +422,12 @@ function Console.Apply(full)
 	-- Buff e debuff in basso a sinistra, accanto alla barra del famiglio.
 	placeHolder("Buffs", { "BOTTOMRIGHT", UIParent, "BOTTOM", -(m.inner + m.groupW) - 10, m.top + 4 })
 	placeHolder("Debuffs", { "BOTTOMRIGHT", UIParent, "BOTTOM", -(m.inner + m.groupW) - 10, m.top + 4 + 46 })
-	lockInPlace(PetActionBar, holders.Pet, "BOTTOMLEFT")
-	lockInPlace(StanceBar, holders.Stance, "BOTTOMRIGHT")
+	-- Famiglio e posture sono gestiti dalla Modalità modifica di Blizzard:
+	-- niente blocco dei metodi (contaminerebbe la Modalità modifica, che in
+	-- combattimento verrebbe bloccata, con errore e suono di BugSack).
+	-- Li rimettiamo al loro posto appena possibile.
+	putIn(PetActionBar, holders.Pet, "BOTTOMLEFT")
+	putIn(StanceBar, holders.Stance, "BOTTOMRIGHT")
 	putIn(BuffFrame, holders.Buffs, "TOPRIGHT")
 	placeTotems({ "BOTTOMLEFT", UIParent, "BOTTOM", -(m.inner + m.groupW), m.top + 4 })
 	putIn(DebuffFrame, holders.Debuffs, "TOPRIGHT")
@@ -586,8 +590,12 @@ function Console.ApplyB(full)
 	placeHolder("Debuffs", { "TOPRIGHT", UIParent, "TOPRIGHT", -(MAP_B + 24), -(TOPBAR_B + 52) })
 	placeHolder("Pet", { "BOTTOMLEFT", UIParent, "BOTTOM", -(m.groupW + m.gap), m.top + 4 })
 	placeHolder("Stance", { "BOTTOMRIGHT", UIParent, "BOTTOM", m.groupW + m.gap, m.top + 4 })
-	lockInPlace(PetActionBar, holders.Pet, "BOTTOMLEFT")
-	lockInPlace(StanceBar, holders.Stance, "BOTTOMRIGHT")
+	-- Famiglio e posture sono gestiti dalla Modalità modifica di Blizzard:
+	-- niente blocco dei metodi (contaminerebbe la Modalità modifica, che in
+	-- combattimento verrebbe bloccata, con errore e suono di BugSack).
+	-- Li rimettiamo al loro posto appena possibile.
+	putIn(PetActionBar, holders.Pet, "BOTTOMLEFT")
+	putIn(StanceBar, holders.Stance, "BOTTOMRIGHT")
 	putIn(BuffFrame, holders.Buffs, "TOPRIGHT")
 	placeTotems({ "BOTTOMLEFT", UIParent, "BOTTOM", -(m.groupW + m.gap), m.top + 4 })
 	putIn(DebuffFrame, holders.Debuffs, "TOPRIGHT")
