@@ -199,7 +199,7 @@ ns.defaults = {
 		uf = { enabled = true, party = true, points = {} },
 		qol = { cleanNames = true,
 			autoRepair = true, sellJunk = true, autoQuest = false,
-			infoBar = true, uiFont = true,
+			infoBar = true, uiFont = true, upgrades = true,
 		},
 		skins = { minimap = true, chat = true, tooltip = false, buffs = true, worldmap = false, menus = true, windows = false },
 	},

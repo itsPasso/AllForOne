@@ -31,6 +31,7 @@ Il programma non è firmato: Windows può chiedere conferma ("Ulteriori informaz
 | `/afo segui` | la freccia segue da sola la guida delle missioni |
 | `/afo profilo` | salva, carica e condividi la disposizione |
 | `/afo console` | rimette tutto al posto di partenza |
+| `/afo upgrade` | cerca nelle borse oggetti migliori di quelli che porti (serve Pawn) |
 
 ## Crediti
 

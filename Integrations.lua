@@ -22,17 +22,22 @@ local DUPLICATES = { "Journey" }
 local EXTRA_BUTTONS = { "OpenMapMinimapButton", "QuestITMinimapButton" }
 
 --------------------------------------------------------------------------------
--- QuestIT con OpenMap: la traduzione dell'interfaccia di QuestIT sposta il
--- segnalino messo sulla mappa. La spegniamo una volta sola; se la si riaccende
--- da /qit resta accesa. Quest e dialoghi restano in italiano.
+-- QuestIT con OpenMap: la traduzione dell'interfaccia sulla mappa del mondo
+-- sposta il segnalino che metti. Resta accesa ovunque, tranne che sulla mappa.
 --------------------------------------------------------------------------------
 
 ns.On("ADDON_LOADED", function(_, name)
-	if name ~= "QuestIT" or not ns.db or ns.db.questITMapFix then return end
-	if not (C_AddOns and C_AddOns.IsAddOnLoaded("OpenMap")) then return end
-	ns.db.questITMapFix = true
-	QuestITDB = QuestITDB or {}
-	QuestITDB.noInterface = true
+	if name ~= "QuestIT" or not ns.db then return end
+	local interface = QuestIT and QuestIT.Interface
+	if interface and interface.AddWindow and C_AddOns and C_AddOns.IsAddOnLoaded("OpenMap") then
+		pcall(interface.AddWindow, "WorldMapFrame", nil, { exclude = { "WorldMapFrame" } })
+	end
+	-- Le versioni 0.42.1 - 0.43.1 spegnevano tutta l'interfaccia in italiano:
+	-- la riaccendiamo, una volta sola.
+	if ns.db.questITMapFix then
+		ns.db.questITMapFix = nil
+		if QuestITDB then QuestITDB.noInterface = nil end
+	end
 end)
 
 --------------------------------------------------------------------------------
