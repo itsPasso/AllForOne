@@ -22,6 +22,20 @@ local DUPLICATES = { "Journey" }
 local EXTRA_BUTTONS = { "OpenMapMinimapButton" }
 
 --------------------------------------------------------------------------------
+-- QuestIT con OpenMap: la traduzione dell'interfaccia di QuestIT sposta il
+-- segnalino messo sulla mappa. La spegniamo una volta sola; se la si riaccende
+-- da /qit resta accesa. Quest e dialoghi restano in italiano.
+--------------------------------------------------------------------------------
+
+ns.On("ADDON_LOADED", function(_, name)
+	if name ~= "QuestIT" or not ns.db or ns.db.questITMapFix then return end
+	if not (C_AddOns and C_AddOns.IsAddOnLoaded("OpenMap")) then return end
+	ns.db.questITMapFix = true
+	QuestITDB = QuestITDB or {}
+	QuestITDB.noInterface = true
+end)
+
+--------------------------------------------------------------------------------
 -- Tracker di Questie
 --------------------------------------------------------------------------------
 
