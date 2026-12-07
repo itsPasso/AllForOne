@@ -58,6 +58,22 @@ end
 -- click e tooltip facoltativi.
 --------------------------------------------------------------------------------
 
+-- Munizioni nelle borse (classe oggetto 6 = proiettili).
+local function bagAmmo()
+	local total = 0
+	if not (C_Container and C_Item and C_Item.GetItemInfoInstant) then return total end
+	for bag = 0, NUM_BAG_SLOTS or 4 do
+		for slot = 1, Safe.Call(C_Container.GetContainerNumSlots, bag) or 0 do
+			local info = Safe.Call(C_Container.GetContainerItemInfo, bag, slot)
+			if info and info.itemID then
+				local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(info.itemID)
+				if classID == 6 then total = total + (info.stackCount or 0) end
+			end
+		end
+	end
+	return total
+end
+
 local ITEMS = {
 	{
 		key = "clock", label = "Ora",
@@ -198,11 +214,23 @@ local ITEMS = {
 		key = "ammo", label = "Munizioni (cacciatore)",
 		value = function()
 			local _, class = UnitClass("player")
+			-- Nello slot delle munizioni c'è qualcosa? A slot vuoto il conteggio
+			-- non è affidabile, quindi si guarda prima l'oggetto.
+			local count = 0
+			if Safe.Call(GetInventoryItemID, "player", 0) then
+				count = Safe.Call(GetInventoryItemCount, "player", 0) or 0
+			end
+			if count > 0 then
+				local c = count > 400 and "|cff7be08f" or count > 150 and "|cffffcc44" or "|cffff5555"
+				return muted("Frecce ") .. c .. count .. "|r"
+			end
 			if class ~= "HUNTER" then return end
-			local count = Safe.Call(GetInventoryItemCount, "player", 0)
-			if not (count and count > 0) then return end
-			local c = count > 400 and "|cff7be08f" or count > 150 and "|cffffcc44" or "|cffff5555"
-			return muted("Frecce ") .. c .. count .. "|r"
+			-- Slot vuoto: quelle comprate possono essere ancora solo nelle borse.
+			local spare = bagAmmo()
+			if spare > 0 then
+				return muted("Frecce ") .. "|cffff5555" .. spare .. " da equipaggiare|r"
+			end
+			return muted("Frecce ") .. "|cffff55550|r"
 		end,
 	},
 	{
@@ -441,7 +469,7 @@ end)
 ns.OnLogin(function()
 	lastXP, lastMax = Safe.Value(UnitXP("player")), Safe.Value(UnitXPMax("player"))
 end)
-for _, e in ipairs({ "PLAYER_MONEY", "BAG_UPDATE_DELAYED", "UPDATE_INVENTORY_DURABILITY", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA", "UPDATE_PENDING_MAIL" }) do
+for _, e in ipairs({ "PLAYER_MONEY", "BAG_UPDATE_DELAYED", "UPDATE_INVENTORY_DURABILITY", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA", "UPDATE_PENDING_MAIL", "PLAYER_EQUIPMENT_CHANGED" }) do
 	ns.On(e, function() Info.Update() end)
 end
 

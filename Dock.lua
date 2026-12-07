@@ -285,11 +285,8 @@ local function putIn(frame, f, point)
 	blizzIn[frame] = { f, point }
 	applying = true
 	pcall(function()
-		-- I totem hanno SetPoint "bloccato" (vedi placeTotems): usiamo l'originale.
-		local clear = frame.afoClearAllPoints or frame.ClearAllPoints
-		local setPoint = frame.afoSetPoint or frame.SetPoint
-		clear(frame)
-		setPoint(frame, point, f, point, 0, 0)
+		frame:ClearAllPoints()
+		frame:SetPoint(point, f, point, 0, 0)
 	end)
 	applying = false
 	if not frame.afoConsoleHook then
@@ -313,36 +310,17 @@ local function totemFrame()
 		if f and type(f) == "table" and f.SetPoint then return f, name end
 	end
 end
--- Barre di totem, famiglio (warlock, cacciatore, mago, DK...) e posture:
--- in combattimento il gioco le sposta e le ingrandisce (nuovo genitore o
--- nuova scala), e lì non possiamo rimetterle a posto. Come fa Bartender:
--- messe al loro posto, posizione, genitore e scala non si cambiano più
--- (noi usiamo le funzioni originali, salvate qui).
-local function lockInPlace(f, into, point)
-	if not f then return end
-	pcall(function()
-		f.ignoreFramePositionManager = true
-		if f.SetMovable then f:SetMovable(true) end
-		if f.SetUserPlaced then f:SetUserPlaced(true) end
-	end)
-	putIn(f, into, point)
-	if f.afoTotemLocked or InCombatLockdown() then return end
-	pcall(function()
-		f.afoSetPoint, f.afoClearAllPoints = f.SetPoint, f.ClearAllPoints
-		local noop = function() end
-		f.SetPoint, f.ClearAllPoints, f.SetParent, f.SetScale, f.SetAllPoints = noop, noop, noop, noop, noop
-		f.afoTotemLocked = true
-	end)
-	putIn(f, into, point)
-end
-
+-- Come per famiglio e posture, i metodi della barra dei totem non si
+-- sostituiscono: è un riquadro della Modalità modifica e toccarli causa errori
+-- di azione bloccata in combattimento. Se il gioco la sposta, putIn la rimette
+-- a posto (subito, o a fine combattimento).
 local function placeTotems(fallback)
 	local f = totemFrame()
 	if not f then return end
 	local w = math.max(120, (f.GetWidth and f:GetWidth()) or 200)
 	holder("Totem", "Totem", w, 40)
 	placeHolder("Totem", fallback)
-	lockInPlace(f, holders.Totem, "BOTTOMLEFT")
+	putIn(f, holders.Totem, "BOTTOMLEFT")
 end
 ns.Command("totemdiag", "dove sono le barre dei totem (sciamano)", function()
 	for _, name in ipairs(TOTEM_FRAMES) do
@@ -351,7 +329,7 @@ ns.Command("totemdiag", "dove sono le barre dei totem (sciamano)", function()
 			local ok, p, rel, rp, x, y = pcall(f.GetPoint, f, 1)
 			ns.Print(name .. ": " .. (f:IsShown() and "visibile" or "nascosta") .. ", " .. tostring(p) .. " su " .. tostring(rel and rel.GetName and rel:GetName() or rel) .. " " .. tostring(x) .. "," .. tostring(y)
 				.. ", scala " .. string.format("%.2f", f:GetEffectiveScale()) .. ", genitore " .. tostring(f:GetParent() and f:GetParent():GetName())
-				.. (f.afoTotemLocked and ", bloccata" or ""))
+				)
 		else
 			ns.Print(name .. ": non esiste")
 		end

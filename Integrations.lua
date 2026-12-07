@@ -36,6 +36,17 @@ ns.On("ADDON_LOADED", function(_, name)
 end)
 
 --------------------------------------------------------------------------------
+-- La vocina di BugSack ("fatality") a ogni errore: la spegniamo una volta
+-- sola. Gli errori restano registrati; il suono si riaccende da BugSack.
+--------------------------------------------------------------------------------
+
+ns.OnLogin(function()
+	if ns.db.bugSackMuted or type(BugSackDB) ~= "table" then return end
+	ns.db.bugSackMuted = true
+	BugSackDB.mute = true
+end)
+
+--------------------------------------------------------------------------------
 -- Tracker di Questie
 --------------------------------------------------------------------------------
 
