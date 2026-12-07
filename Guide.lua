@@ -170,6 +170,11 @@ function Guide.Update()
 	local i, y = 0, 0
 	local function nextIndex() i = i + 1 return i end
 
+	local function name(q)
+		if ns.Tracker then return ns.Tracker.Title(q.questID, q.title) or "" end
+		return q.title or ""
+	end
+
 	local done = turnIns()
 	y = section(nextIndex(), y, "Da consegnare")
 	if #done == 0 then
@@ -178,8 +183,8 @@ function Guide.Update()
 	for k = 1, math.min(#done, MAX_TURNIN) do
 		local q = done[k]
 		local r, g, b = levelColor(q.level)
-		y = entry(nextIndex(), y, string.format("[%d] %s", q.level or 0, q.title or ""),
-			q.distance and Theme.Distance(q.distance), { r, g, b }, q.title,
+		y = entry(nextIndex(), y, string.format("[%d] %s", q.level or 0, name(q)),
+			q.distance and Theme.Distance(q.distance), { r, g, b }, name(q),
 			function() if ns.Tracker then ns.Tracker.NavigateQuest(q.questID) end end)
 	end
 
@@ -195,14 +200,14 @@ function Guide.Update()
 	for k = 1, math.min(#avail, MAX_PICKUP) do
 		local q = avail[k]
 		local r, g, b = levelColor(q.level)
-		y = entry(nextIndex(), y, string.format("[%d] %s", q.level or 0, q.title or ""),
-			Theme.Distance(q.distance), { r, g, b }, (q.title or "") .. (q.giver and ("\nDa: " .. q.giver) or ""),
+		y = entry(nextIndex(), y, string.format("[%d] %s", q.level or 0, name(q)),
+			Theme.Distance(q.distance), { r, g, b }, name(q) .. (q.giver and ("\nDa: " .. q.giver) or ""),
 			function()
 				local mapID = ZoneDB and Safe.Call(ZoneDB.GetUiMapIdByAreaId, ZoneDB, q.areaID)
 				if mapID then
 					Nav.Set({
 						mapID = mapID, x = q.spawn[1] / 100, y = q.spawn[2] / 100, source = "finder",
-						title = q.title, subtitle = q.giver and ("Prendi da " .. q.giver) or "Quest da prendere",
+						questID = q.questID, title = q.title, subtitle = q.giver and ("Prendi da " .. q.giver) or "Quest da prendere",
 					})
 				end
 			end)

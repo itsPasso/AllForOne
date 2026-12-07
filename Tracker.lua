@@ -123,8 +123,32 @@ end
 -- Navigazione dalle righe
 --------------------------------------------------------------------------------
 
-local function questTitle(q)
-	return q.title
+-- Italiano preso da QuestIT (addon a parte, se installato): i testi restano
+-- suoi, li leggiamo soltanto. nil = non tradotto, si mostra l'inglese.
+local function italian(questID, field, english)
+	local core = QuestIT and QuestIT.Core
+	if not (core and core.QuestItalian and english and english ~= "") then return end
+	local ok, text, status = pcall(core.QuestItalian, questID, field, english)
+	if ok and type(text) == "string" and text ~= "" then return text, status == "changed" end
+end
+
+local function italianObjective(questID, english)
+	local viewer = QuestIT and QuestIT.Viewer
+	if not (viewer and viewer.QuestLineIT) then return english end
+	local ok, text = pcall(viewer.QuestLineIT, english, questID, {})
+	return ok and type(text) == "string" and text or english
+end
+
+-- Nomi e obiettivi nella lingua scelta col tasto della finestra dei dettagli.
+-- I dati restano in inglese: si traduce solo quando si scrive a schermo.
+function Tracker.Title(questID, english)
+	if not questID or ns.db.questEnglish then return english end
+	return italian(questID, "title", english) or english
+end
+
+function Tracker.Objective(questID, english)
+	if ns.db.questEnglish then return english end
+	return italianObjective(questID, english)
 end
 
 function Tracker.NavigateQuest(questID, silent)
@@ -155,7 +179,7 @@ function Tracker.NavigateQuest(questID, silent)
 	end
 	return Nav.Set({
 		mapID = target.mapID, x = target.x, y = target.y,
-		title = q and questTitle(q) or (C_QuestLog.GetTitleForQuestID and Safe.Call(C_QuestLog.GetTitleForQuestID, questID)) or "Quest",
+		title = q and q.title or (C_QuestLog.GetTitleForQuestID and Safe.Call(C_QuestLog.GetTitleForQuestID, questID)) or "Quest",
 		subtitle = subtitle,
 		source = "quest", questID = questID, turnIn = target.turnIn,
 	})
@@ -170,7 +194,7 @@ function Tracker.NavigateObjective(questID, objectiveIndex)
 	end
 	return Nav.Set({
 		mapID = target.mapID, x = target.x, y = target.y,
-		title = q and questTitle(q) or "Quest",
+		title = q and q.title or "Quest",
 		subtitle = target.name,
 		source = "quest", questID = questID, objectiveIndex = objectiveIndex,
 	})
@@ -250,22 +274,6 @@ StaticPopupDialogs["AFO_ABANDON_QUEST"] = {
 -- Finestra dei dettagli.
 local details
 
--- Italiano preso da QuestIT (addon a parte, se installato): i testi restano
--- suoi, li leggiamo soltanto. nil = non tradotto, si mostra l'inglese.
-local function italian(questID, field, english)
-	local core = QuestIT and QuestIT.Core
-	if not (core and core.QuestItalian and english and english ~= "") then return end
-	local ok, text, status = pcall(core.QuestItalian, questID, field, english)
-	if ok and type(text) == "string" and text ~= "" then return text, status == "changed" end
-end
-
-local function italianObjective(questID, english)
-	local viewer = QuestIT and QuestIT.Viewer
-	if not (viewer and viewer.QuestLineIT) then return english end
-	local ok, text = pcall(viewer.QuestLineIT, english, questID, {})
-	return ok and type(text) == "string" and text or english
-end
-
 local function buildDetails()
 	local f = CreateFrame("Frame", "AFOQuestDetails", UIParent)
 	f:SetSize(400, 440)
@@ -312,6 +320,8 @@ local function buildDetails()
 	lang:SetScript("OnClick", function()
 		ns.db.questEnglish = not ns.db.questEnglish or nil
 		Tracker.ShowDetails(f.questID)
+		Tracker.Render()
+		if ns.Arrow then ns.Arrow.Refresh() end
 	end)
 	lang:Hide()
 	f.lang = lang
@@ -479,7 +489,7 @@ function Tracker.QuestMenu(questID, anchor)
 	if not qmenu then buildQuestMenu() end
 	if qmenu:IsShown() and qmenu.questID == questID then qmenu:Hide() return end
 	qmenu.questID = questID
-	qmenu.title:SetText(q.title)
+	qmenu.title:SetText(Tracker.Title(questID, q.title))
 	local navigating = Nav.IsQuest(questID)
 	local grouped = IsInGroup and IsInGroup()
 	local items = {
@@ -493,7 +503,7 @@ function Tracker.QuestMenu(questID, anchor)
 		end },
 		{ "Condividi con il gruppo", function() shareQuest(questID) end, not grouped },
 		{ "Abbandona la quest", function()
-			StaticPopup_Show("AFO_ABANDON_QUEST", q.title, nil, questID)
+			StaticPopup_Show("AFO_ABANDON_QUEST", Tracker.Title(questID, q.title), nil, questID)
 		end, false, Theme.colors.failed },
 	}
 	local y = 28
@@ -531,7 +541,7 @@ local function rowOnEnter(self)
 	self.hover:Show()
 	if self.kind == "quest" then
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-		GameTooltip:AddLine(self.data.title, 1, 1, 1)
+		GameTooltip:AddLine(Tracker.Title(self.data.questID, self.data.title), 1, 1, 1)
 		if self.data.zone then GameTooltip:AddLine(self.data.zone, 0.7, 0.7, 0.7) end
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine("Click: navigazione GPS", 0.35, 0.82, 1)
@@ -653,7 +663,7 @@ local function questRow(q, y, width)
 	elseif q.complete then mark = "|cffffd100?|r "
 	else mark = "|cffffd100!|r " end
 	local prefix = (q.level and q.level > 0) and ("[" .. q.level .. "] ") or ""
-	row.text:SetText(mark .. prefix .. q.title)
+	row.text:SetText(mark .. prefix .. Tracker.Title(q.questID, q.title))
 	row.text:SetWordWrap(false)
 
 	local right
@@ -690,7 +700,7 @@ local function objectiveRow(q, o, y, width, textOverride)
 	row.text:SetFont(Theme.font, 11, "")
 	row.text:SetTextColor(c[1], c[2], c[3], 1)
 	row.text:SetWordWrap(true)
-	row.text:SetText(textOverride or ("- " .. o.text))
+	row.text:SetText(textOverride or ("- " .. Tracker.Objective(q.questID, o.text)))
 	row.right:SetText("")
 
 	local textWidth = width - PAD - INDENT - PAD

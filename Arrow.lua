@@ -241,7 +241,9 @@ end
 local function refreshText()
 	local t = Nav.target
 	if not (frame and t) then return end
-	frame.title:SetText(t.title or "")
+	local title = t.title or ""
+	if t.questID and ns.Tracker then title = ns.Tracker.Title(t.questID, title) end
+	frame.title:SetText(title)
 	frame.subtitle:SetText(t.subtitle or "")
 end
 

@@ -19,7 +19,7 @@ ns.Integrations = Int
 
 -- OpenMap resta: la sua mappa grande si sposta, si ingrandisce e si trascina.
 local DUPLICATES = { "Journey" }
-local EXTRA_BUTTONS = { "OpenMapMinimapButton" }
+local EXTRA_BUTTONS = { "OpenMapMinimapButton", "QuestITMinimapButton" }
 
 --------------------------------------------------------------------------------
 -- QuestIT con OpenMap: la traduzione dell'interfaccia di QuestIT sposta il
