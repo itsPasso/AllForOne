@@ -250,6 +250,22 @@ StaticPopupDialogs["AFO_ABANDON_QUEST"] = {
 -- Finestra dei dettagli.
 local details
 
+-- Italiano preso da QuestIT (addon a parte, se installato): i testi restano
+-- suoi, li leggiamo soltanto. nil = non tradotto, si mostra l'inglese.
+local function italian(questID, field, english)
+	local core = QuestIT and QuestIT.Core
+	if not (core and core.QuestItalian and english and english ~= "") then return end
+	local ok, text, status = pcall(core.QuestItalian, questID, field, english)
+	if ok and type(text) == "string" and text ~= "" then return text, status == "changed" end
+end
+
+local function italianObjective(questID, english)
+	local viewer = QuestIT and QuestIT.Viewer
+	if not (viewer and viewer.QuestLineIT) then return english end
+	local ok, text = pcall(viewer.QuestLineIT, english, questID, {})
+	return ok and type(text) == "string" and text or english
+end
+
 local function buildDetails()
 	local f = CreateFrame("Frame", "AFOQuestDetails", UIParent)
 	f:SetSize(400, 440)
@@ -267,7 +283,7 @@ local function buildDetails()
 	f.title = f:CreateFontString(nil, "OVERLAY")
 	Theme.TitleFont(f.title, 14)
 	f.title:SetPoint("TOPLEFT", 12, -7)
-	f.title:SetPoint("RIGHT", -30, 0)
+	f.title:SetPoint("RIGHT", -92, 0)
 	f.title:SetJustifyH("LEFT")
 	f.title:SetWordWrap(false)
 
@@ -279,6 +295,26 @@ local function buildDetails()
 	x:SetPoint("CENTER")
 	x:SetText("x")
 	close:SetScript("OnClick", function() f:Hide() end)
+
+	-- Italiano / inglese: compare solo se la quest ha una traduzione.
+	local lang = CreateFrame("Button", nil, f)
+	lang:SetSize(58, 18)
+	lang:SetPoint("RIGHT", close, "LEFT", -4, 0)
+	local lbg = lang:CreateTexture(nil, "BACKGROUND")
+	lbg:SetAllPoints()
+	lbg:SetColorTexture(1, 1, 1, 0.08)
+	local lhl = lang:CreateTexture(nil, "HIGHLIGHT")
+	lhl:SetAllPoints()
+	lhl:SetColorTexture(1, 1, 1, 0.10)
+	lang.label = lang:CreateFontString(nil, "OVERLAY")
+	Theme.SetFont(lang.label, 11, "")
+	lang.label:SetPoint("CENTER")
+	lang:SetScript("OnClick", function()
+		ns.db.questEnglish = not ns.db.questEnglish or nil
+		Tracker.ShowDetails(f.questID)
+	end)
+	lang:Hide()
+	f.lang = lang
 
 	local sc = CreateFrame("ScrollFrame", nil, f)
 	sc:SetPoint("TOPLEFT", 12, -34)
@@ -333,6 +369,15 @@ function Tracker.ShowDetails(questID)
 	local q = findQuest(questID)
 	if not q then return end
 	local desc, todo = questText(questID)
+	local itDesc, oldDesc = italian(questID, "text", desc)
+	local itTodo, oldTodo = italian(questID, "objectives", todo)
+	local translated = (itDesc or itTodo) ~= nil
+	local useIt = translated and not ns.db.questEnglish
+	local title = q.title
+	if useIt then
+		desc, todo = itDesc or desc, itTodo or todo
+		title = italian(questID, "title", q.title) or title
+	end
 	local H = Theme.Hex
 	local head = H(Theme.colors.accent)
 	local lines = {}
@@ -349,7 +394,8 @@ function Tracker.ShowDetails(questID)
 	else
 		for _, o in ipairs(q.objectives) do
 			local c = o.finished and Theme.colors.done or Theme.colors.text
-			lines[#lines + 1] = H(c) .. "- " .. o.text .. "|r"
+			local text = useIt and italianObjective(questID, o.text) or o.text
+			lines[#lines + 1] = H(c) .. "- " .. text .. "|r"
 		end
 	end
 	if todo and todo ~= "" then
@@ -360,7 +406,16 @@ function Tracker.ShowDetails(questID)
 		lines[#lines + 1] = "\n" .. head .. "Descrizione|r"
 		lines[#lines + 1] = H(Theme.colors.muted) .. desc .. "|r"
 	end
-	details.title:SetText(q.title)
+	if useIt then
+		if oldDesc or oldTodo then
+			lines[#lines + 1] = "\n" .. H(Theme.colors.muted) .. "La quest è cambiata dopo la traduzione: controlla l'inglese.|r"
+		end
+		lines[#lines + 1] = "\n" .. H(Theme.colors.muted) .. "Traduzione italiana di QuestIT, con la comunità Discord di QuestIT. #italyforazeroth|r"
+	end
+	details.questID = questID
+	details.lang.label:SetText(useIt and "English" or "Italiano")
+	details.lang:SetShown(translated)
+	details.title:SetText(title)
 	details.text:SetText(table.concat(lines, "\n"))
 	details.body:SetHeight(math.ceil(details.text:GetStringHeight()) + 8)
 	details.scroll:SetVerticalScroll(0)

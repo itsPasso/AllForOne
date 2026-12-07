@@ -14,7 +14,7 @@ Interfaccia completa per **World of Warcraft Forever** (client 1.60, Interface 1
 2. Chiudi WoW Forever e avvia il programma: ti guida passo passo.
    - trova la cartella di WoW Forever
    - ti chiede la chiave API di CurseForge (gratuita, personale: <https://console.curseforge.com/>) e la verifica
-   - scarica All For One e gli add-on che servono (Questie, SkillUp Forever, GatherLite, Forever Dual Gathering, BugSack, Pawn ...) nelle versioni per Forever
+   - scarica All For One e gli add-on che servono (Questie, SkillUp Forever, GatherLite, Forever Dual Gathering, BugSack, Pawn, QuestIT per le quest in italiano ...) nelle versioni per Forever
    - imposta l'aggiornamento automatico di tutto, **All For One compreso**: all'accesso a Windows e ogni giorno alle 18
 3. Apri WoW Forever.
 
@@ -37,3 +37,4 @@ Il programma non è firmato: Windows può chiedere conferma ("Ulteriori informaz
 - Font Barlow e Marcellus SC: SIL Open Font License (`Media/Fonts`).
 - Icone del menu: [Lucide](https://lucide.dev), licenza ISC (`Media/Icons/LICENSE-Lucide.txt`).
 - Dati di missioni e PNG: [Questie](https://github.com/Questie/Questie), che il programma di installazione scarica da solo.
+- Quest in italiano: traduzioni di [QuestIT](https://www.curseforge.com/wow/addons/questit-forever), con l'aiuto della comunità Discord di QuestIT. #italyforazeroth https://italy-for-azeroth.vercel.app/ . All For One legge i testi dall'addon QuestIT installato, non li include.
