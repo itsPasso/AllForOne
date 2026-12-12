@@ -45,22 +45,32 @@ local function playerBags()
 	return list
 end
 
--- Contenitori della banca: quella classica (-1 più le borse della banca) e,
--- se il client li ha, le schede della banca del personaggio.
+-- Contenitori della banca. Mai le borse che porti con te e mai il portachiavi:
+-- su Forever il contenitore -1 è il portachiavi (32 posti sempre vuoti, che
+-- facevano risultare liberi posti che non lo sono), e il 5 è la borsa dei
+-- reagenti. La banca sono le schede del personaggio (CharacterBankTab_N) o,
+-- su altri client, la banca classica con le sue borse.
 local function bankBags()
 	local list, seen = {}, {}
+	local BI = Enum and Enum.BagIndex
+	for _, bag in ipairs(playerBags()) do seen[bag] = true end
+	if BI and BI.Keyring then seen[BI.Keyring] = true end
 	local function add(bag)
 		if bag and not seen[bag] and numSlots(bag) > 0 then
 			seen[bag] = true
 			list[#list + 1] = bag
 		end
 	end
-	local BI = Enum and Enum.BagIndex
-	add(BI and BI.Bank or -1)
-	local first = (NUM_BAG_SLOTS or 4) + 1
-	for bag = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do add(bag) end
 	if BI then
+		add(BI.Bank)
 		for i = 1, 8 do add(BI["CharacterBankTab_" .. i]) end
+		for i = 1, 7 do add(BI["BankBag_" .. i]) end
+	end
+	if #list == 0 then
+		-- Client senza i nomi nuovi: banca classica.
+		add(-1)
+		local first = (NUM_BAG_SLOTS or 4) + 1
+		for bag = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do add(bag) end
 	end
 	return list
 end
@@ -304,7 +314,8 @@ function Window:Update()
 	end
 
 	content:SetSize(width, math.max(y, 1))
-	frame:SetSize(width + PAD * 2, y + 26 + 34 + 30)
+	frame:SetSize(math.max(width, self.barButtons and #self.barButtons * 30 or 0) + PAD * 2, y + 26 + 34 + 30 + self.barH)
+	if self.UpdateBar then self:UpdateBar() end
 	if self.showMoney then
 		local copper = GetMoney() or 0
 		self.moneyText:SetText(string.format("|cffffd24d%d|rg  |cffd0d0d0%d|rs  |cffe8a060%d|rc",
@@ -368,13 +379,76 @@ local function textButton(parent, label, onClick, tip)
 	return b
 end
 
+-- Le borse montate: una fila di caselle per cambiarle o toglierle, come nella
+-- barra di Blizzard. Trascina una borsa sulla casella per montarla; clic su una
+-- borsa montata per prenderla in mano.
+local function bagInvID(bag)
+	local fn = C_Container and C_Container.ContainerIDToInventoryID
+	if not fn then return end
+	local ok, id = pcall(fn, bag)
+	return ok and id or nil
+end
+
+local function barButton(parent, bag)
+	local inv = bagInvID(bag)
+	if not inv then return end
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(26, 26)
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	b:RegisterForDrag("LeftButton")
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0, 0, 0, 0.45)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetPoint("TOPLEFT", 1, -1)
+	b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+	b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 1, 1, 0.15)
+	local function take()
+		if InCombatLockdown() then return end
+		if CursorHasItem and CursorHasItem() then
+			pcall(PutItemInBag, inv)
+		else
+			pcall(PickupBagFromSlot, inv)
+		end
+	end
+	b:SetScript("OnClick", take)
+	b:SetScript("OnReceiveDrag", take)
+	b:SetScript("OnDragStart", function() if not InCombatLockdown() then pcall(PickupBagFromSlot, inv) end end)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		if GetInventoryItemTexture("player", inv) then
+			GameTooltip:SetInventoryItem("player", inv)
+		else
+			GameTooltip:AddLine("Casella borsa vuota", 1, 1, 1)
+			GameTooltip:AddLine("Trascinaci una borsa per montarla.", 0.7, 0.7, 0.7)
+		end
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	b.inv = inv
+	return b
+end
+
+function Window:UpdateBar()
+	for i, b in ipairs(self.barButtons or {}) do
+		local tex = GetInventoryItemTexture("player", b.inv)
+		b.icon:SetTexture(tex or "Interface\PaperDoll\UI-PaperDoll-Slot-Bag")
+		b.icon:SetDesaturated(not tex)
+		b.icon:SetAlpha(tex and 1 or 0.5)
+	end
+end
+
 -- opts: name, title, prefix, bagList, cfg (tabella con point e columns),
 --       fallback (punto di partenza), showMoney, sort (funzione), onShow,
---       onHide, sounds
+--       onHide, sounds, barBags (borse montate da mostrare come caselle)
 local function NewWindow(opts)
 	local self = setmetatable({
 		holders = {}, slots = {}, headers = {}, query = "",
 		bagList = opts.bagList, cfg = opts.cfg, prefix = opts.prefix, showMoney = opts.showMoney,
+		barH = 0,
 	}, Window)
 
 	local frame = CreateFrame("Frame", opts.name, UIParent)
@@ -442,8 +516,21 @@ local function NewWindow(opts)
 	end)
 	search:SetScript("OnEnterPressed", function(s) s:ClearFocus() end)
 
+	if opts.barBags then
+		self.barButtons = {}
+		for _, bag in ipairs(opts.barBags()) do
+			local b = barButton(frame, bag)
+			if b then
+				local n = #self.barButtons
+				b:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD + n * 30, -60)
+				self.barButtons[n + 1] = b
+			end
+		end
+		if #self.barButtons > 0 then self.barH = 32 end
+	end
+
 	self.content = CreateFrame("Frame", nil, frame)
-	self.content:SetPoint("TOPLEFT", PAD, -62)
+	self.content:SetPoint("TOPLEFT", PAD, -62 - self.barH)
 	self.content:SetSize(10, 10)
 
 	-- Barra in basso
@@ -488,6 +575,13 @@ local bagWin
 local function build()
 	bagWin = NewWindow({
 		name = "AFOBagFrame", title = "Borse", prefix = "AFOBagItem", bagList = playerBags,
+			barBags = function()
+				local list = {}
+				for bag = 1, (NUM_BAG_SLOTS or 4) do list[#list + 1] = bag end
+				local reagent = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
+				if reagent then list[#list + 1] = reagent end
+				return list
+			end,
 		cfg = ns.db.bags, fallback = { "BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -8, 72 },
 		showMoney = true, sort = function() C_Container.SortBags() end, sortTip = "Riordina gli oggetti nelle borse",
 		openSound = "IG_BACKPACK_OPEN", closeSound = "IG_BACKPACK_CLOSE",
@@ -611,6 +705,29 @@ local function buildBank()
 		-- Chiudendo la nostra finestra si chiude la banca, come in Blizzard.
 		onHide = function() if bankOpen and CloseBankFrame then pcall(CloseBankFrame) end end,
 	})
+	-- Nuove schede della banca: compare solo se il gioco ne permette l'acquisto.
+	local buy = textButton(bankWin.frame, "+ Scheda", function()
+		local bankType = Enum and Enum.BankType and Enum.BankType.Character
+		if not bankType then return end
+		if StaticPopupDialogs and StaticPopupDialogs["CONFIRM_BUY_BANK_TAB"] then
+			StaticPopup_Show("CONFIRM_BUY_BANK_TAB", nil, nil, { bankType = bankType })
+		elseif C_Bank and C_Bank.PurchaseBankTab then
+			pcall(C_Bank.PurchaseBankTab, bankType)
+		end
+	end, "Compra una nuova scheda della banca")
+	buy:SetSize(62, 20)
+	buy:SetPoint("BOTTOMLEFT", bankWin.frame, "BOTTOMLEFT", PAD + 74, 8)
+	buy:SetFrameLevel(bankWin.frame:GetFrameLevel() + 20)
+	buy:Hide()
+	bankWin.buyButton = buy
+end
+
+local function updateBankBuy()
+	local buy = bankWin and bankWin.buyButton
+	if not buy then return end
+	local bankType = Enum and Enum.BankType and Enum.BankType.Character
+	local can = bankType and C_Bank and C_Bank.CanPurchaseBankTab and Safe.Call(C_Bank.CanPurchaseBankTab, bankType)
+	buy:SetShown(can and true or false)
 end
 
 ns.On("BANKFRAME_OPENED", function()
@@ -623,6 +740,9 @@ ns.On("BANKFRAME_OPENED", function()
 	bankWin:EnsureButtons()
 	bankWin.frame:Show()
 	bankWin:RequestUpdate()
+	updateBankBuy()
+	-- I dati dell'acquisto arrivano un attimo dopo l'apertura.
+	C_Timer.After(0.5, updateBankBuy)
 end)
 ns.On("BANKFRAME_CLOSED", function()
 	bankOpen = false
@@ -631,7 +751,7 @@ ns.On("BANKFRAME_CLOSED", function()
 end)
 for _, e in ipairs({ "PLAYERBANKSLOTS_CHANGED", "PLAYERBANKBAGSLOTS_CHANGED", "BANK_TABS_CHANGED", "BANK_BAG_SLOT_FLAGS_UPDATED" }) do
 	ns.On(e, function()
-		if bankWin and bankOpen then bankWin:EnsureButtons() bankWin:RequestUpdate() end
+		if bankWin and bankOpen then bankWin:EnsureButtons() bankWin:RequestUpdate() updateBankBuy() end
 	end)
 end
 
@@ -639,18 +759,34 @@ end
 ns.Command("bancadiag", "elenca i contenitori della banca (con la banca aperta)", function()
 	local parts = {}
 	for _, bag in ipairs(bankBags()) do parts[#parts + 1] = bag .. "=" .. numSlots(bag) end
-	ns.Print("banca: " .. (#parts > 0 and table.concat(parts, ", ") or "nessun contenitore (apri la banca)"))
+	ns.Print("banca (come la vediamo): " .. (#parts > 0 and table.concat(parts, ", ") or "nessun contenitore (apri la banca)"))
+	-- Tutti i contenitori noti al gioco: nome, numero, posti e liberi.
+	local rows = {}
+	for name, id in pairs((Enum and Enum.BagIndex) or {}) do
+		if type(id) == "number" then
+			local n = numSlots(id)
+			local free = Safe.Call(C_Container.GetContainerNumFreeSlots, id)
+			if n > 0 then rows[#rows + 1] = { id = id, text = name .. "=" .. id .. " posti " .. n .. " liberi " .. tostring(free) } end
+		end
+	end
+	table.sort(rows, function(x, y) return x.id < y.id end)
+	for _, r in ipairs(rows) do ns.Print(r.text) end
+	ns.Print("NUM_BAG_SLOTS=" .. tostring(NUM_BAG_SLOTS) .. " NUM_BANKBAGSLOTS=" .. tostring(NUM_BANKBAGSLOTS))
+	local bt = Enum and Enum.BankType and Enum.BankType.Character
+	ns.Print("C_Bank=" .. tostring(C_Bank ~= nil) .. " tipo=" .. tostring(bt) .. " compra="
+		.. tostring(bt and C_Bank and C_Bank.CanPurchaseBankTab and Safe.Call(C_Bank.CanPurchaseBankTab, bt))
+		.. " popup=" .. tostring(StaticPopupDialogs and StaticPopupDialogs["CONFIRM_BUY_BANK_TAB"] ~= nil))
 end)
 
 --------------------------------------------------------------------------------
 -- Aggiornamenti
 --------------------------------------------------------------------------------
 
-for _, e in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "PLAYER_MONEY",
+for _, e in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_COOLDOWN", "PLAYER_MONEY",
 	"QUEST_ACCEPTED", "QUEST_REMOVED", "INVENTORY_SEARCH_UPDATE", "BAG_CONTAINER_UPDATE" }) do
 	ns.On(e, function()
 		requestUpdate()
-		if bankWin and bankOpen then bankWin:RequestUpdate() end
+		if bankWin and bankOpen then bankWin:RequestUpdate() updateBankBuy() end
 	end)
 end
 -- Una borsa nuova: servono pulsanti nuovi (solo fuori dal combattimento).
