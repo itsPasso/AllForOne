@@ -20,6 +20,8 @@ ns.Integrations = Int
 -- OpenMap resta: la sua mappa grande si sposta, si ingrandisce e si trascina.
 local DUPLICATES = { "Journey" }
 local EXTRA_BUTTONS = { "OpenMapMinimapButton", "QuestITMinimapButton" }
+-- Nomi leggibili per chi nel menu si presenta col nome della cartella.
+local NAMES = { ForeverDungeonJournal = "Dungeon Journal" }
 
 --------------------------------------------------------------------------------
 -- QuestIT con OpenMap: la traduzione dell'interfaccia sulla mappa del mondo
@@ -114,7 +116,7 @@ local function launchers()
 	if ldb and ldb.DataObjectIterator then
 		for name, obj in ldb:DataObjectIterator() do
 			if type(obj) == "table" and (obj.type == "launcher" or obj.OnClick) and name ~= "AllForOne" then
-				list[#list + 1] = { name = obj.label or name, icon = obj.icon, obj = obj }
+				list[#list + 1] = { name = obj.label or NAMES[name] or name, icon = obj.icon, obj = obj }
 			end
 		end
 	end

@@ -41,6 +41,7 @@ $curse = [ordered]@{
     1744617 = 'Forever Dual Gathering'  # erbe e minerali insieme sulla minimappa
     334918  = 'GatherLite'              # nodi di raccolta su mappa e minimappa
     1703432 = 'QuestIT'                 # quest in italiano (traduzione di QuestIT)
+    1707971 = 'DungeonJournal'          # boss, bottino e missioni dei dungeon
 }
 $FOREVER_TYPE = 88568   # gameVersionTypeId di "WoW Forever" su CurseForge
 $keyFile = Join-Path $root 'curseforge.key'

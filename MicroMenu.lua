@@ -72,7 +72,8 @@ local BLIZZARD = { "MicroMenuContainer", "MicroMenu", "BagsBar", "MicroButtonAnd
 local bar, more
 local items = {}
 -- Icone sempre in vista; le altre stanno nella tendina "Altro".
-local PRIMARY = { character = true, spellbook = true, talents = true, collections = true, bags = true, more = true }
+local PRIMARY = { character = true, spellbook = true, talents = true, collections = true, bags = true, more = true,
+	journal = true }
 
 local function hideBlizzard()
 	if InCombatLockdown() then ns.AfterCombat(hideBlizzard) return end
@@ -324,6 +325,14 @@ local function build()
 	createItem("ClickCast", "spellbook", "Cure al click", nil, function()
 		if ns.ClickCast then ns.ClickCast.Toggle() end
 	end, "clickcast")
+	-- Dungeon Journal (add-on a parte): pulsante solo se è caricato.
+	if C_AddOns and C_AddOns.IsAddOnLoaded("ForeverDungeonJournal") then
+		createItem("Journal", "journal", "Dungeon Journal (boss, bottino, missioni)", nil, function(self, button)
+			local ldb = LibStub and LibStub("LibDataBroker-1.1", true)
+			local obj = ldb and ldb:GetDataObjectByName("ForeverDungeonJournal")
+			if obj and obj.OnClick then pcall(obj.OnClick, self, button) end
+		end)
+	end
 	createItem("Addons", "addons", "Add-on", nil, function(self)
 		if ns.Integrations then ns.Integrations.ToggleFlyout(self) end
 	end)
