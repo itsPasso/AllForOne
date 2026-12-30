@@ -1,0 +1,40 @@
+## Interface: 120107
+## Title: |cffffd100All For One: Retail|r
+## Notes: Modular Blizzard-style UI: unit bars, heal grid, damage and threat meter, smart vendor, item upgrades, talent guide. /afo
+## Notes-itIT: Interfaccia Blizzard a moduli: barre, griglia cure, danni, minaccia, vendita, oggetti migliori, guida talenti. /afo
+## Author: Passo
+## Version: 0.4.4
+## SavedVariables: RetailBetaDB
+## SavedVariablesPerCharacter: RetailBetaCharDB
+## OptionalDeps: !BugGrabber, BugSack, Pawn, WorldQuestTracker, RareScanner, GatherMate2, DBM-Core, RaiderIO, MythicDungeonTools, Details, Platynator, Auctionator, Simulationcraft, HandyNotes, Leatrix_Maps, ZugZug
+## IconTexture: Interface\AddOns\RetailBeta\Media\Icon
+## AddonCompartmentFunc: RetailBeta_OnCompartmentClick
+## Category: User Interface
+## Category-itIT: Interfaccia utente
+
+Core.lua
+Movers.lua
+Theme.lua
+Menu.lua
+Quests.lua
+Nav.lua
+Arrow.lua
+Tracker.lua
+InfoBar.lua
+Bags.lua
+Upgrades.lua
+Vendor.lua
+Comfort.lua
+UnitBars.lua
+Heal.lua
+Meter.lua
+Threat.lua
+Pull.lua
+Buttons.lua
+SpellData.lua
+Spells.lua
+MapData.lua
+Map.lua
+Talents.lua
+AddonHub.lua
+Share.lua

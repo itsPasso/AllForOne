@@ -1,0 +1,38 @@
+All For One: Retail  -  interfaccia per WoW Retail
+==================================================
+
+PER GLI AMICI
+
+   Basta un file solo:   Installa All For One Retail.exe
+
+   1. Chiudi WoW.
+   2. Doppio click sul file. Trova da solo la cartella di WoW.
+   3. Scegli se vuoi anche gli altri add-on (boss, rari, Mitica+, asta...).
+      Arrivano da CurseForge, che chiede una chiave gratuita e personale:
+      https://console.curseforge.com/ -> API keys
+      Senza chiave si installa solo All For One: Retail.
+   4. Apri WoW: la prima volta il menu si apre da solo.
+
+   Windows puo' avvisare che il programma non e' firmato: "Ulteriori
+   informazioni" -> "Esegui comunque". Il codice e' in _installa\src.
+
+IN GIOCO
+
+   /afo           menu (anche dal pulsante sulla minimappa)
+   /afo codice    copia le tue impostazioni o incolla quelle di un amico
+   /afo pull      controlla se sei pronto per il pull
+   /afo barre     mette le magie nelle barre per la tua specializzazione
+   /afo punti     mette i punti talento liberi, seguendo la build che hai scelto
+   /afo unlock    sposta i pezzi; poi /afo lock
+   /afo reset     rimette i pezzi al posto di partenza
+
+AGGIORNARE
+
+   All For One: Retail: serve l'installer nuovo, da rilanciare sopra il vecchio.
+   Le impostazioni restano.
+   Gli altri add-on: rilancia l'installer, oppure lascia attivo
+   l'aggiornamento automatico.
+
+CREARE L'INSTALLER (chi sviluppa)
+
+   powershell -ExecutionPolicy Bypass -File _installa\src\build.ps1
