@@ -4,9 +4,9 @@ Interfaccia per World of Warcraft, in due versioni. Scegli quella del gioco che 
 
 | | WoW Forever | WoW Retail (Midnight) |
 |---|---|---|
-| **Download** | **[Scarica per Forever](https://github.com/itsPasso/AllForOne/releases/latest/download/Installa.All.For.One.exe)** | **[Scarica per Retail](https://github.com/itsPasso/AllForOne/releases/download/retail-v0.4.4/Installa.All.For.One.Retail.exe)** |
+| **Download** | **[Scarica per Forever](https://github.com/itsPasso/AllForOne/releases/latest/download/Installa.All.For.One.exe)** | **[Scarica per Retail](https://github.com/itsPasso/AllForOne/releases/download/retail-v0.4.5/Installa.All.For.One.Retail.exe)** |
 | Nome | All For One! | All For One: Retail |
-| Versione | [ultima](https://github.com/itsPasso/AllForOne/releases/latest) | [0.4.4](https://github.com/itsPasso/AllForOne/releases/tag/retail-v0.4.4) |
+| Versione | [ultima](https://github.com/itsPasso/AllForOne/releases/latest) | [0.4.5](https://github.com/itsPasso/AllForOne/releases/tag/retail-v0.4.5) |
 | Dettagli | [qui sotto](#all-for-one-per-forever) | [qui sotto](#all-for-one-retail) |
 
 Scarica, chiudi WoW e avvia il programma: ti guida passo passo. Non è firmato, quindi Windows può chiedere conferma ("Ulteriori informazioni" > "Esegui comunque"). Se il browser blocca il file, nella pagina della versione c'è lo stesso programma in uno zip.
@@ -56,7 +56,14 @@ Interfaccia per **World of Warcraft Retail** (Midnight, 12.1.7). Lo stile resta 
 - barre del giocatore e del bersaglio, danni, minaccia, cure al click, controllo prima del pull
 - borse per categoria, vendita e riparazione, confronto degli oggetti
 
-La chiave di CurseForge serve solo se vuoi anche gli altri add-on (boss, rari, Mitica+, asta). Per passare a una versione nuova di All For One: Retail, scarica di nuovo il programma e avvialo: le impostazioni restano.
+Si aggiorna **da solo**, All For One: Retail compreso: all'accesso a Windows e ogni giorno alle 17:30. La spunta è già messa e le impostazioni restano.
+
+La [chiave di CurseForge](https://console.curseforge.com/) (gratuita, personale) serve solo se vuoi anche gli altri add-on:
+
+- **arrivano da soli:** World Quest Tracker, RareScanner, HandyNotes con TravelGuide, Raider.IO, Pawn, ZugZug Specs, Simulationcraft, BugSack e BugGrabber
+- **da prendere a mano**, perché gli autori non permettono di scaricarli da altri programmi: Deadly Boss Mods e il suo modulo per i dungeon, Auctionator, Mythic Dungeon Tools, Platynator, GatherMate2, Leatrix Maps. Alla fine l'installer mostra i link
+
+Hai la 0.4.4? Scarica la versione nuova e avviala sopra: è l'ultima volta che serve.
 
 In gioco: `/afo` apre il menu, come il pulsante AFO sulla minimappa. Tutti i comandi e il codice sorgente sono nel [ramo retail](https://github.com/itsPasso/AllForOne/tree/retail).
 
