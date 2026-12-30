@@ -1,11 +1,13 @@
-# All For One: Retail - scarica e aggiorna gli add-on per WoW Retail.
+# All For One: Retail - aggiorna se stesso da GitHub e gli altri add-on da
+# CurseForge. Con -Solo si ferma dopo All For One: Retail e non serve la chiave.
 #
-# Usa la chiave API di CurseForge salvata dall'installer in RetailBeta-Updater;
+# Per gli altri add-on usa la chiave API di CurseForge salvata dall'installer in RetailBeta-Updater;
 # se non c'e', quella gia' salvata per All For One (Forever), letta dal suo file
 # e mai copiata. La versione precedente di ogni add-on
 # resta in RetailBeta-Updater\backup. Le novita' valgono dal prossimo avvio
 # del gioco. Si lancia a mano:
 #   powershell -ExecutionPolicy Bypass -File aggiorna.ps1
+param([switch]$Solo)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -22,11 +24,13 @@ $root   = Join-Path $retail 'RetailBeta-Updater'
 $state  = Join-Path $root 'state.json'
 $log    = Join-Path $root 'update.log'
 $backup = Join-Path $root 'backup'
+$byHand = Join-Path $root 'da-mettere-a-mano.txt'
 $key    = Join-Path $root 'curseforge.key'
 if (-not (Test-Path $key)) { $key = Join-Path (Split-Path -Parent $retail) '_forever_\AFO-Updater\curseforge.key' }
 New-Item -ItemType Directory -Force $backup | Out-Null
 
-# Progetti CurseForge: id = nome, pagina.
+# Progetti CurseForge: id = nome, pagina e, per quelli che l'autore non lascia
+# scaricare, la cartella che dice se ci sono gia'.
 $mods = [ordered]@{
     '6273'    = @('BugSack', 'bugsack')
     '13344'   = @('BugGrabber', 'bug-grabber')
@@ -34,16 +38,16 @@ $mods = [ordered]@{
     '84208'   = @('RareScanner', 'rarescanner')
     '14154'   = @('HandyNotes', 'handynotes')
     '267423'  = @('HandyNotes: TravelGuide', 'handynotes-travelguide')
-    '298842'  = @('Leatrix Maps', 'leatrix-maps')
-    '26120'   = @('GatherMate2', 'gathermate2')
-    '3358'    = @('Deadly Boss Mods', 'deadly-boss-mods')
-    '314994'  = @('DBM - Dungeon e scorribande', 'deadly-boss-mods-dbm-dungeons')
+    '298842'  = @('Leatrix Maps', 'leatrix-maps', 'Leatrix_Maps')
+    '26120'   = @('GatherMate2', 'gathermate2', 'GatherMate2')
+    '3358'    = @('Deadly Boss Mods', 'deadly-boss-mods', 'DBM-Core')
+    '314994'  = @('DBM - Dungeon e scorribande', 'deadly-boss-mods-dbm-dungeons', 'DBM-Party-*')
     '279257'  = @('Raider.IO', 'raiderio')
-    '288981'  = @('Mythic Dungeon Tools', 'mythic-dungeon-tools')
-    '1361299' = @('Platynator', 'platynator')
+    '288981'  = @('Mythic Dungeon Tools', 'mythic-dungeon-tools', 'MythicDungeonTools')
+    '1361299' = @('Platynator', 'platynator', 'Platynator')
     '4646'    = @('Pawn', 'pawn')
     '1516127' = @('ZugZug Specs', 'zugzug-specs')
-    '6124'    = @('Auctionator', 'auctionator')
+    '6124'    = @('Auctionator', 'auctionator', 'Auctionator')
     '82745'   = @('Simulationcraft', 'simulationcraft')
 }
 $RETAIL_TYPE = 517   # "World of Warcraft Retail" su CurseForge
@@ -75,6 +79,50 @@ function Swap-Folder($src, $target) {
     catch { if ($had) { [IO.Directory]::Move($old, $target) }; throw }
 }
 
+function Get-TocVersion($dir) {
+    $toc = Join-Path $dir 'RetailBeta.toc'
+    if (-not (Test-Path -LiteralPath $toc)) { return $null }
+    $m = Select-String -LiteralPath $toc -Pattern '^## Version:\s*(\d+\.\d+\.\d+)' | Select-Object -First 1
+    if ($m) { [version]$m.Matches[0].Groups[1].Value }
+}
+
+# All For One: Retail sta nello stesso repository della versione per Forever:
+# "latest" e' quella di Forever, qui contano solo le versioni retail-vX.Y.Z.
+function Update-Self {
+    $target = Join-Path $addons 'RetailBeta'
+    if (Test-Path -LiteralPath (Join-Path $target '.git')) { Write-Log 'All For One: Retail copia di sviluppo, non la tocco'; return }
+    $web = @{ 'User-Agent' = 'AllForOne-Setup'; 'Accept' = 'application/vnd.github+json' }
+    $all = Invoke-RestMethod -Uri 'https://api.github.com/repos/itsPasso/AllForOne/releases?per_page=100' -Headers $web -TimeoutSec 30
+    $new = $all | Where-Object { -not $_.draft -and -not $_.prerelease -and $_.tag_name -match '^retail-v\d+\.\d+\.\d+$' } |
+        Sort-Object { [version]$_.tag_name.Substring(8) } -Descending | Select-Object -First 1
+    if (-not $new) { throw 'nessuna versione su GitHub' }
+    $version = [version]$new.tag_name.Substring(8)
+    $mine = Get-TocVersion $target
+    if ($mine -and $mine -ge $version) { Write-Log "All For One: Retail aggiornato ($mine)"; return }
+    $asset = $new.assets | Where-Object { $_.name -like 'AllForOneRetail-*.zip' } | Select-Object -First 1
+    if (-not $asset) { throw "manca lo zip della $version" }
+    $work = Join-Path $root ('tmp-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $out = Join-Path $work 'x'
+        New-Item -ItemType Directory -Force $out | Out-Null
+        $zip = Join-Path $work 'pkg.zip'
+        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -Headers @{ 'User-Agent' = 'AllForOne-Setup' } -TimeoutSec 300 -UseBasicParsing
+        if ($asset.digest -like 'sha256:*' -and (Get-FileHash $zip -Algorithm SHA256).Hash -ne $asset.digest.Substring(7)) { throw 'file scaricato non integro' }
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $out)
+        $src = Join-Path $out 'RetailBeta'
+        if ((Get-TocVersion $src) -ne $version -or -not (Test-Retail $src)) { throw "lo zip non contiene la $version" }
+        Swap-Folder $src $target
+        # Anche questo script segue l'add-on: la copia nuova vale dalla prossima volta.
+        $script = Join-Path $target '_aggiorna\aggiorna.ps1'
+        if (Test-Path -LiteralPath $script) { Copy-Item -LiteralPath $script -Destination (Join-Path $root 'aggiorna.ps1') -Force }
+        Write-Log "All For One: Retail installato: $version"
+    } finally { if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force } }
+}
+
+$failed = 0
+try { Update-Self } catch { $failed++; Write-Log "All For One: Retail errore: $($_.Exception.Message)" }
+if ($Solo) { if ($failed) { exit 2 }; exit 0 }
+
 $known = @{}
 if (Test-Path $state) {
     (Get-Content $state -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $known[$_.Name] = $_.Value }
@@ -82,10 +130,9 @@ if (Test-Path $state) {
 if (-not (Test-Path $key)) { throw 'Chiave CurseForge non trovata: rilancia l''installer e inseriscila.' }
 $headers = @{ 'x-api-key' = (Get-Content $key -Raw).Trim(); 'Accept' = 'application/json' }
 $manual = @()
-$failed = 0
 
 foreach ($id in $mods.Keys) {
-    $name, $slug = $mods[$id]
+    $name, $slug, $folder = $mods[$id]
     $work = $null
     try {
         $files = (Invoke-RestMethod -Uri "https://api.curseforge.com/v1/mods/$id/files?gameVersionTypeId=$RETAIL_TYPE&pageSize=50" -Headers $headers -TimeoutSec 30).data |
@@ -95,6 +142,7 @@ foreach ($id in $mods.Keys) {
         if (-not $file) { Write-Log "$name nessun file per Retail"; continue }
         # Senza link l'autore non permette il download da programmi esterni.
         if (-not $file.downloadUrl) {
+            if ($folder -and (Test-Path (Join-Path $addons $folder))) { Write-Log "$name c'e' gia': lo aggiorna l'app di CurseForge"; continue }
             $manual += "$name  https://www.curseforge.com/wow/addons/$slug"
             continue
         }
@@ -126,8 +174,10 @@ foreach ($id in $mods.Keys) {
 }
 $known | ConvertTo-Json | Set-Content $state -Encoding UTF8
 
+# L'installer legge questo elenco per mostrare i link.
+[IO.File]::WriteAllLines($byHand, [string[]]$manual)
 if ($manual) {
-    Write-Log 'Da installare con l''app di CurseForge (l''autore non permette altri programmi):'
+    Write-Log 'Da prendere a mano, dal sito o con l''app di CurseForge (l''autore non permette altri programmi):'
     $manual | ForEach-Object { Write-Log "  $_" }
 }
 if ($failed) { exit 2 }

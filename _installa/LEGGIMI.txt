@@ -7,10 +7,13 @@ PER GLI AMICI
 
    1. Chiudi WoW.
    2. Doppio click sul file. Trova da solo la cartella di WoW.
-   3. Scegli se vuoi anche gli altri add-on (boss, rari, Mitica+, asta...).
-      Arrivano da CurseForge, che chiede una chiave gratuita e personale:
-      https://console.curseforge.com/ -> API keys
+   3. Scegli se vuoi anche gli altri add-on (rari, missioni mondiali, mappa,
+      Mitica+, talenti...). Arrivano da CurseForge, che chiede una chiave
+      gratuita e personale: https://console.curseforge.com/ -> API keys
       Senza chiave si installa solo All For One: Retail.
+      Alcuni autori non permettono di scaricarli da altri programmi (Deadly
+      Boss Mods, Auctionator, Mythic Dungeon Tools, Platynator, GatherMate2,
+      Leatrix Maps): alla fine trovi i link per prenderli a mano.
    4. Apri WoW: la prima volta il menu si apre da solo.
 
    Windows puo' avvisare che il programma non e' firmato: "Ulteriori
@@ -28,10 +31,11 @@ IN GIOCO
 
 AGGIORNARE
 
-   All For One: Retail: serve l'installer nuovo, da rilanciare sopra il vecchio.
-   Le impostazioni restano.
-   Gli altri add-on: rilancia l'installer, oppure lascia attivo
-   l'aggiornamento automatico.
+   Con la spunta "Tieni tutto aggiornato da solo" (gia' messa) si aggiorna tutto
+   da solo, All For One: Retail compreso: all'accesso a Windows e ogni giorno
+   alle 17:30. Le novita' si vedono riaprendo WoW e le impostazioni restano.
+   Senza spunta: rilancia l'installer quando vuoi aggiornare.
+   Gli add-on presi a mano li aggiorna l'app di CurseForge.
 
 CREARE L'INSTALLER (chi sviluppa)
 

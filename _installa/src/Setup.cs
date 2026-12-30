@@ -1,8 +1,8 @@
 ﻿// All For One: Retail - installazione guidata per WoW Retail.
 // Compilato con il csc di .NET Framework 4 (C# 5): niente sintassi recente.
-// L'add-on è dentro il programma (risorsa "addon.zip"): non scarica niente da
-// siti nostri. Gli altri add-on arrivano da CurseForge con la chiave di chi
-// installa; senza chiave si installa solo All For One: Retail.
+// L'add-on è dentro il programma (risorsa "addon.zip"). Le versioni nuove le
+// prende aggiorna.ps1 da GitHub; gli altri add-on arrivano da CurseForge con la
+// chiave di chi installa. Senza chiave si installa solo All For One: Retail.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -37,12 +37,14 @@ namespace RetailBetaSetup
 			string[] args = Environment.GetCommandLineArgs();
 			// Solo per lo sviluppo: salva ogni passo come immagine.
 			if (args.Length > 2 && args[1] == "--anteprima") { new Wizard().Snapshots(args[2]); return 0; }
-			// Solo per lo sviluppo: installa l'add-on in una cartella finta, senza rete né operazioni pianificate.
+			// Solo per lo sviluppo: installa in una cartella finta, senza operazioni pianificate; con "rete" cerca anche novità.
 			if (args.Length > 2 && args[1] == "--prova")
 			{
-				try { new Installer(args[2], null).Run(null, false, false); return 0; }
+				try { return new Installer(args[2], null).Run(null, args.Length > 3, false) ? 0 : 2; }
 				catch (Exception ex) { File.WriteAllText(Path.Combine(args[2], "errore.txt"), ex.ToString()); return 1; }
 			}
+			// Solo per lo sviluppo: scrive l'operazione pianificata in un file, senza registrarla.
+			if (args.Length > 3 && args[1] == "--attivita") { File.WriteAllText(args[2], Installer.TaskXml(args[3], args.Length > 4), Encoding.Unicode); return 0; }
 			Application.Run(new Wizard());
 			return 0;
 		}
@@ -146,6 +148,8 @@ namespace RetailBetaSetup
 		string retailDir;
 		TextBox txtFolder, txtKey, txtLog;
 		Label lblFolder, lblKey, lblFound, lblDone, lblRest;
+		readonly List<Control> doneRows = new List<Control>();
+		LinkLabel lnkHand;
 		RadioButton optAll, optOnly;
 		CheckBox chkAuto;
 		ProgressBar bar;
@@ -238,10 +242,10 @@ namespace RetailBetaSetup
 
 		void BuildAddons(Panel p)
 		{
-			Head(p, "Vuoi anche gli altri add-on?", "Boss, missioni mondiali, rari, Mitica+, asta: una quindicina di add-on che lavorano bene con " + Program.Title + ".");
-			optAll = Radio(p, "Sì, scaricali e tienili aggiornati", 118);
-			optOnly = Radio(p, "No, solo " + Program.Title, 330);
-			Ui.Text1(p, "Potrai aggiungerli quando vuoi rilanciando questo programma.", 52, 356, 470, 22, 9f, Ui.Muted, false);
+			Head(p, "Vuoi anche gli altri add-on?", "Rari, missioni mondiali, mappa, Mitica+ e talenti arrivano da soli. Quelli per boss e asta vanno presi a mano: alla fine trovi i link.");
+			optAll = Radio(p, "Sì, scarica anche quelli", 118);
+			optOnly = Radio(p, "No, solo " + Program.Title, 292);
+			Ui.Text1(p, "Potrai aggiungerli quando vuoi rilanciando questo programma.", 52, 318, 470, 22, 9f, Ui.Muted, false);
 			Ui.Text1(p, "Arrivano da CurseForge, che chiede una chiave personale e gratuita: apri il sito, accedi, scegli \"API keys\" e copia la tua chiave qui.", 52, 146, 470, 40, 9f, Ui.Muted, false);
 			var site = new FlatBtn("Apri CurseForge", 130, false) { Location = new Point(54, 192) };
 			site.Click += delegate { try { Process.Start(KeySite); } catch { } };
@@ -252,10 +256,11 @@ namespace RetailBetaSetup
 			var verify = new FlatBtn("Verifica", 100, false) { Location = new Point(428, 192) };
 			verify.Click += delegate { VerifyKey(); };
 			p.Controls.Add(verify);
-			lblKey = Ui.Text1(p, "", 54, 232, 474, 38, 9f, Ui.Muted, false);
-			chkAuto = new CheckBox { Text = "Aggiornali da soli, una volta al giorno e all'accesso a Windows", Location = new Point(54, 272), Size = new Size(474, 24), ForeColor = Ui.Text };
+			lblKey = Ui.Text1(p, "", 54, 228, 474, 34, 9f, Ui.Muted, false);
+			chkAuto = new CheckBox { Text = "Tieni tutto aggiornato da solo", Checked = true, Location = new Point(34, 356), Size = new Size(494, 24), ForeColor = Ui.Text, Font = new Font("Segoe UI Semibold", 10.5f) };
 			p.Controls.Add(chkAuto);
-			Ui.Text1(p, "La chiave resta solo su questo PC. Non passarla ad altri.", 52, 298, 470, 20, 9f, Ui.Muted, false);
+			Ui.Text1(p, "Una volta al giorno e all'accesso a Windows. Vale anche per " + Program.Title + ".", 52, 382, 470, 20, 9f, Ui.Muted, false);
+			Ui.Text1(p, "La chiave resta solo su questo PC. Non passarla ad altri.", 52, 262, 470, 20, 9f, Ui.Muted, false);
 			optOnly.Checked = true;
 		}
 
@@ -281,12 +286,41 @@ namespace RetailBetaSetup
 			};
 			for (int i = 0; i < lines.Length; i++)
 			{
-				Ui.Text1(p, (i + 1).ToString(), 34, 124 + i * 50, 24, 28, 14f, Ui.Gold, true);
-				Ui.Text1(p, lines[i], 64, 127 + i * 50, 460, 44, 10f, Ui.Text, false);
+				doneRows.Add(Ui.Text1(p, (i + 1).ToString(), 34, 124 + i * 50, 24, 28, 14f, Ui.Gold, true));
+				doneRows.Add(Ui.Text1(p, lines[i], 64, 127 + i * 50, 460, 44, 10f, Ui.Text, false));
 			}
 			var open = new FlatBtn("Apri la cartella degli add-on", 220, false) { Location = new Point(32, 340) };
 			open.Click += delegate { try { Process.Start(Path.Combine(retailDir, @"Interface\AddOns")); } catch { } };
 			p.Controls.Add(open);
+			lnkHand = new LinkLabel { Location = new Point(32, 114), Size = new Size(496, 62), Font = new Font("Segoe UI", 10f), ForeColor = Ui.Muted,
+				LinkColor = Ui.Gold, ActiveLinkColor = Ui.Text, VisitedLinkColor = Ui.Gold, BackColor = Color.Transparent, Visible = false };
+			lnkHand.LinkClicked += delegate(object s, LinkLabelLinkClickedEventArgs e)
+			{
+				e.Link.Visited = true;
+				try { Process.Start((string)e.Link.LinkData); } catch { }
+			};
+			p.Controls.Add(lnkHand);
+			doneRows.Add(open);
+		}
+
+		// Gli add-on che l'autore non lascia scaricare: un link ciascuno, e il resto della pagina scende.
+		void ShowByHand(List<string[]> items)
+		{
+			if (items.Count == 0 || lnkHand.Visible) return;
+			lnkHand.Links.Clear();
+			var text = new StringBuilder();
+			var spots = new List<int>();
+			foreach (var i in items)
+			{
+				if (text.Length > 0) text.Append(",  ");
+				spots.Add(text.Length);
+				text.Append(i[0]);
+			}
+			lnkHand.Text = text.ToString();
+			lnkHand.Links.Clear();
+			for (int i = 0; i < items.Count; i++) lnkHand.Links.Add(spots[i], items[i][0].Length, items[i][1]);
+			lnkHand.Visible = true;
+			for (int i = 0; i < doneRows.Count; i++) doneRows[i].Top += 62 - i / 2 * 5;
 		}
 
 		static TextBox Field(Panel p, int x, int y, int w)
@@ -337,7 +371,7 @@ namespace RetailBetaSetup
 		void DetectExisting()
 		{
 			if (retailDir == null) return;
-			string old = Installer.VersionOf(Path.Combine(retailDir, @"Interface\AddOns\" + Program.Folder));
+			string mineDir = Path.Combine(retailDir, @"Interface\AddOns\" + Program.Folder), old = Installer.VersionOf(mineDir);
 			string kf = Installer.KeyFile(retailDir);
 			if (File.Exists(kf))
 			{
@@ -346,7 +380,9 @@ namespace RetailBetaSetup
 			}
 			if (old == null) return;
 			updating = true;
-			chkAuto.Checked = Installer.TaskExists();
+			// Fino alla 0.4.4 la spunta era spenta in partenza: da lì in poi vale quello che ha scelto l'utente.
+			Version had;
+			chkAuto.Checked = Installer.TaskExists() || !Version.TryParse(old, out had) || had < new Version(0, 4, 5) || Directory.Exists(Path.Combine(mineDir, ".git"));
 			lblFound.ForeColor = Ui.Ok;
 			string mine = Installer.EmbeddedVersion();
 			lblFound.Text = "Hai già la versione " + old + (old == mine ? ": la reinstallo" : ": la porto alla " + mine) + ". Le tue impostazioni restano. Chiudi WoW prima di continuare.";
@@ -463,11 +499,12 @@ namespace RetailBetaSetup
 			btnBack.Visible = false;
 			bar.Style = ProgressBarStyle.Marquee;
 			string key = optAll.Checked ? CleanKey(txtKey.Text) : null, error = null;
-			bool auto = optAll.Checked && chkAuto.Checked, complete = true;
+			bool auto = chkAuto.Checked, complete = true;
+			var inst = new Installer(retailDir, Log);
 			var w = new BackgroundWorker();
 			w.DoWork += delegate
 			{
-				try { complete = new Installer(retailDir, Log).Run(key, auto, true); }
+				try { complete = inst.Run(key, auto, true); }
 				catch (Exception ex) { error = ex.Message; }
 			};
 			w.RunWorkerCompleted += delegate
@@ -485,12 +522,22 @@ namespace RetailBetaSetup
 					return;
 				}
 				lblDone.Text = updating ? "Aggiornato" : "Tutto pronto";
-				lblRest.Text = Program.Title + " " + Installer.EmbeddedVersion() + (key == null ? " è installato." : complete ? " e gli altri add-on sono installati."
-					: " è installato. Qualche altro add-on no: rilancia questo programma più tardi.");
+				lblRest.Text = Summary(inst.Installed(), key != null, complete, inst.Scheduled, inst.ByHand.Count);
+				ShowByHand(inst.ByHand);
 				// Con gli altri add-on resta il resoconto da leggere.
 				if (key == null) Go(4); else { Log(""); Log("Fatto. Premi Avanti."); };
 			};
 			w.RunWorkerAsync();
+		}
+
+		static string Summary(string version, bool others, bool complete, bool auto, int byHand)
+		{
+			// Due righe al massimo.
+			string s = Program.Title + " " + version + " è installato";
+			if (others && !complete) return s + ". Qualche add-on non è arrivato: rilancia più tardi." + (byHand > 0 ? " Questi vanno presi a mano:" : "");
+			s += auto ? " e si aggiorna da solo." : ".";
+			if (!others) return s;
+			return s + (byHand > 0 ? " Gli altri add-on pure, tranne questi: clicca il nome, oppure usa l'app di CurseForge." : " Gli altri add-on pure.");
 		}
 
 		public void Snapshots(string dir)
@@ -501,21 +548,30 @@ namespace RetailBetaSetup
 			ShowInTaskbar = false;
 			Show();
 			txtKey.Text = "";
-			for (int i = 0; i < pages.Length; i++)
+			for (int n = 0; n <= pages.Length; n++)
 			{
+				int i = Math.Min(n, pages.Length - 1);
 				step = i;
 				side.Current = i;
 				for (int p = 0; p < pages.Length; p++) pages[p].Visible = p == i;
 				btnBack.Visible = i == 1 || i == 2;
 				btnNext.Text = i == 2 ? "Installa" : i == 4 ? "Chiudi" : "Avanti";
 				if (i == 3) { bar.Value = 60; txtLog.Text = Program.Title + " " + Installer.EmbeddedVersion() + "\r\n  installato\r\nAltri add-on\r\n  BugSack installato"; }
-				if (i == 4) lblRest.Text = Program.Title + " " + Installer.EmbeddedVersion() + " è installato.";
+				if (n == 4) lblRest.Text = Summary(Installer.EmbeddedVersion(), false, true, true, 0);
+				if (n == 5)
+				{
+					var all = new List<string[]>();
+					foreach (string a in new[] { "Leatrix Maps", "GatherMate2", "Deadly Boss Mods", "DBM - Dungeon e scorribande", "Mythic Dungeon Tools", "Platynator", "Auctionator" })
+						all.Add(new[] { a, "https://www.curseforge.com/wow/addons" });
+					lblRest.Text = Summary(Installer.EmbeddedVersion(), true, true, true, all.Count);
+					ShowByHand(all);
+				}
 				side.Refresh();
 				Application.DoEvents();
 				using (var bmp = new Bitmap(Width, Height))
 				{
 					DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
-					bmp.Save(Path.Combine(dir, "passo" + (i + 1) + ".png"));
+					bmp.Save(Path.Combine(dir, "passo" + (n + 1) + ".png"));
 				}
 			}
 		}
@@ -527,6 +583,9 @@ namespace RetailBetaSetup
 		const string TaskName = "Retail Beta - aggiorna add-on";
 		readonly string retail;
 		readonly Action<string> log;
+		public bool Scheduled;
+		// Nome e pagina degli add-on da prendere a mano.
+		public readonly List<string[]> ByHand = new List<string[]>();
 
 		public Installer(string retail, Action<string> log) { this.retail = retail; this.log = log ?? delegate { }; }
 
@@ -556,8 +615,10 @@ namespace RetailBetaSetup
 			using (var r = new StreamReader(z.GetEntry(Program.Folder + "/" + Program.Folder + ".toc").Open())) return ReadVersion(r);
 		}
 
-		// key null: solo il nostro add-on. tasks false: non tocca le operazioni pianificate.
-		// Risponde false se qualche altro add-on non è arrivato.
+		public string Installed() { return VersionOf(Path.Combine(retail, @"Interface\AddOns\" + Program.Folder)) ?? EmbeddedVersion(); }
+
+		// key null: solo il nostro add-on. auto: cerca subito una versione più nuova e poi ogni giorno.
+		// tasks false: non tocca le operazioni pianificate. Risponde false se qualcosa non è arrivato.
 		public bool Run(string key, bool auto, bool tasks)
 		{
 			string addons = Path.Combine(retail, @"Interface\AddOns");
@@ -568,19 +629,33 @@ namespace RetailBetaSetup
 			string updater = Path.Combine(retail, "RetailBeta-Updater");
 			string script = Path.Combine(updater, "aggiorna.ps1");
 			bool complete = true;
-			if (key != null)
+			if (key != null || auto)
 			{
 				Directory.CreateDirectory(updater);
 				File.Copy(Path.Combine(addons, Program.Folder + @"\_aggiorna\aggiorna.ps1"), script, true);
-				File.WriteAllText(KeyFile(retail), key, new UTF8Encoding(false));
-				log("Altri add-on (qualche minuto la prima volta)");
-				complete = RunProgram("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\"", log) == 0;
+				if (key != null) File.WriteAllText(KeyFile(retail), key, new UTF8Encoding(false));
+				log(key == null ? "Cerco una versione più nuova" : "Altri add-on (qualche minuto la prima volta)");
+				complete = RunProgram("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File " + ScriptArgs(script, key == null), log) == 0;
 				if (!complete) log("  Qualcosa non è andato. Il registro è in " + Path.Combine(updater, "update.log"));
+				if (key != null) ReadByHand(Path.Combine(updater, "da-mettere-a-mano.txt"));
 			}
 			if (!tasks) return complete;
-			if (auto) log(Schedule(updater, script) ? "Aggiornamento automatico attivo" : "Aggiornamento automatico non riuscito: rilancia questo programma quando vuoi aggiornare");
+			if (auto) log((Scheduled = Schedule(updater, script, key == null)) ? "Aggiornamento automatico attivo" : "Aggiornamento automatico non riuscito: rilancia questo programma quando vuoi aggiornare");
 			else if (TaskExists() && RunProgram("schtasks.exe", "/Delete /TN \"" + TaskName + "\" /F", null) == 0) log("Aggiornamento automatico tolto");
 			return complete;
+		}
+
+		static string ScriptArgs(string script, bool solo) { return "\"" + script + "\"" + (solo ? " -Solo" : ""); }
+
+		// Righe "nome  pagina" scritte da aggiorna.ps1.
+		void ReadByHand(string file)
+		{
+			if (!File.Exists(file)) return;
+			foreach (string l in File.ReadAllLines(file))
+			{
+				var m = Regex.Match(l, @"^(.+?)  (https://www\.curseforge\.com/\S+)$");
+				if (m.Success) ByHand.Add(new[] { m.Groups[1].Value, m.Groups[2].Value });
+			}
 		}
 
 		void InstallAddon(string addons)
@@ -606,15 +681,15 @@ namespace RetailBetaSetup
 			finally { try { if (Directory.Exists(dst)) Directory.Delete(tmp, true); } catch { } }
 		}
 
-		bool Schedule(string updater, string script)
+		// Un file XML leggibile, senza comandi codificati. solo: niente add-on di CurseForge.
+		public static string TaskXml(string script, bool solo)
 		{
-			// Un file XML leggibile, senza comandi codificati.
 			string user = SecurityElement.Escape(Environment.UserDomainName + "\\" + Environment.UserName);
-			string args = "--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + script + "\"";
-			string xml =
+			string args = "--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File " + ScriptArgs(script, solo);
+			return
 				"<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
 				"<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
-				"  <RegistrationInfo><Description>Aggiorna gli add-on di WoW Retail usati con All For One: Retail</Description></RegistrationInfo>\r\n" +
+				"  <RegistrationInfo><Description>Aggiorna All For One: Retail e gli altri add-on di WoW Retail</Description></RegistrationInfo>\r\n" +
 				"  <Triggers>\r\n" +
 				"    <LogonTrigger><Enabled>true</Enabled><UserId>" + user + "</UserId></LogonTrigger>\r\n" +
 				"    <CalendarTrigger><StartBoundary>2026-01-01T17:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>\r\n" +
@@ -623,8 +698,12 @@ namespace RetailBetaSetup
 				"  <Settings><StartWhenAvailable>true</StartWhenAvailable><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT1H</ExecutionTimeLimit><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy></Settings>\r\n" +
 				"  <Actions Context=\"Author\"><Exec><Command>conhost.exe</Command><Arguments>" + SecurityElement.Escape(args) + "</Arguments></Exec></Actions>\r\n" +
 				"</Task>\r\n";
+		}
+
+		bool Schedule(string updater, string script, bool solo)
+		{
 			string file = Path.Combine(updater, "operazione.xml");
-			File.WriteAllText(file, xml, Encoding.Unicode);
+			File.WriteAllText(file, TaskXml(script, solo), Encoding.Unicode);
 			int code = RunProgram("schtasks.exe", "/Create /TN \"" + TaskName + "\" /XML \"" + file + "\" /F", null);
 			try { File.Delete(file); } catch { }
 			return code == 0;

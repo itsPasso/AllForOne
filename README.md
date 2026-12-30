@@ -23,6 +23,10 @@ Interfaccia per **World of Warcraft Retail** (Midnight, 12.1.7). Lo stile resta 
 | `/afo unlock` / `/afo lock` | sposta i pezzi |
 | `/afo reset` | rimette i pezzi al posto di partenza |
 
+## Aggiornamenti
+
+L'installer lascia messa la spunta "Tieni tutto aggiornato da solo": all'accesso a Windows e ogni giorno alle 17:30 `_aggiorna/aggiorna.ps1` prende da GitHub la versione nuova di All For One: Retail e da CurseForge gli altri add-on. Le versioni di Retail hanno il tag `retail-vX.Y.Z` e uno zip `AllForOneRetail-X.Y.Z.zip`; "latest" resta sempre quella per Forever.
+
 ## Compilare l'installer
 
 `powershell -ExecutionPolicy Bypass -File _installa\src\build.ps1`
