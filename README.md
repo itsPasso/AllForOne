@@ -1,5 +1,18 @@
 # All For One!
 
+Interfaccia per World of Warcraft, in due versioni. Scegli quella del gioco che usi:
+
+| | WoW Forever | WoW Retail (Midnight) |
+|---|---|---|
+| **Download** | **[Scarica per Forever](https://github.com/itsPasso/AllForOne/releases/latest/download/Installa.All.For.One.exe)** | **[Scarica per Retail](https://github.com/itsPasso/AllForOne/releases/download/retail-v0.4.4/Installa.All.For.One.Retail.exe)** |
+| Nome | All For One! | All For One: Retail |
+| Versione | [ultima](https://github.com/itsPasso/AllForOne/releases/latest) | [0.4.4](https://github.com/itsPasso/AllForOne/releases/tag/retail-v0.4.4) |
+| Dettagli | [qui sotto](#all-for-one-per-forever) | [qui sotto](#all-for-one-retail) |
+
+Scarica, chiudi WoW e avvia il programma: ti guida passo passo. Non è firmato, quindi Windows può chiedere conferma ("Ulteriori informazioni" > "Esegui comunque"). Se il browser blocca il file, nella pagina della versione c'è lo stesso programma in uno zip.
+
+# All For One per Forever
+
 Interfaccia completa per **World of Warcraft Forever** (client 1.60, Interface 16001).
 
 - barre delle spell a esagono, menu a icone, borse unite, barra XP e barra info da parte a parte
@@ -10,7 +23,7 @@ Interfaccia completa per **World of Warcraft Forever** (client 1.60, Interface 1
 
 ## Installazione
 
-1. Scarica **Installa All For One.exe** dall'ultima versione in **[Releases](../../releases/latest)**.
+1. Scarica **Installa All For One.exe** dall'[ultima versione](https://github.com/itsPasso/AllForOne/releases/latest/download/Installa.All.For.One.exe).
 2. Chiudi WoW Forever e avvia il programma: ti guida passo passo.
    - trova la cartella di WoW Forever
    - ti chiede la chiave API di CurseForge (gratuita, personale: <https://console.curseforge.com/>) e la verifica
@@ -33,9 +46,24 @@ Il programma non è firmato: Windows può chiedere conferma ("Ulteriori informaz
 | `/afo console` | rimette tutto al posto di partenza |
 | `/afo upgrade` | cerca nelle borse oggetti migliori di quelli che porti (serve Pawn) |
 
-## Crediti
+# All For One: Retail
+
+Interfaccia per **World of Warcraft Retail** (Midnight, 12.1.7). Lo stile resta quello di Blizzard, ma ogni pezzo si accende e si spegne con una spunta.
+
+- mappa con zone inesplorate, dungeon e ricerca; tracker delle missioni; barra info
+- barre delle magie **riempite da sole** secondo classe, specializzazione e livello, con anteprima e annulla
+- **talenti**: guida mentre sali, build più usate, punti liberi messi al posto giusto
+- barre del giocatore e del bersaglio, danni, minaccia, cure al click, controllo prima del pull
+- borse per categoria, vendita e riparazione, confronto degli oggetti
+
+La chiave di CurseForge serve solo se vuoi anche gli altri add-on (boss, rari, Mitica+, asta). Per passare a una versione nuova di All For One: Retail, scarica di nuovo il programma e avvialo: le impostazioni restano.
+
+In gioco: `/afo` apre il menu, come il pulsante AFO sulla minimappa. Tutti i comandi e il codice sorgente sono nel [ramo retail](https://github.com/itsPasso/AllForOne/tree/retail).
+
+# Crediti
 
 - Font Barlow e Marcellus SC: SIL Open Font License (`Media/Fonts`).
 - Icone del menu: [Lucide](https://lucide.dev), licenza ISC (`Media/Icons/LICENSE-Lucide.txt`).
-- Dati di missioni e PNG: [Questie](https://github.com/Questie/Questie), che il programma di installazione scarica da solo.
-- Quest in italiano: traduzioni di [QuestIT](https://www.curseforge.com/wow/addons/questit-forever), con l'aiuto della comunità Discord di QuestIT. #italyforazeroth https://italy-for-azeroth.vercel.app/ . All For One legge i testi dall'addon QuestIT installato, non li include.
+- Dati di missioni e PNG (Forever): [Questie](https://github.com/Questie/Questie), che il programma di installazione scarica da solo.
+- Quest in italiano (Forever): traduzioni di [QuestIT](https://www.curseforge.com/wow/addons/questit-forever), con l'aiuto della comunità Discord di QuestIT. #italyforazeroth https://italy-for-azeroth.vercel.app/ . All For One legge i testi dall'addon QuestIT installato, non li include.
+- Build dei talenti (Retail): [ZugZug Specs](https://www.curseforge.com/wow/addons/zugzug-specs), che il programma di installazione può scaricare da CurseForge.
