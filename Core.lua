@@ -182,6 +182,7 @@ ns.defaults = {
 		comfort = { enabled = true, loot = true, delete = false, invites = false },
 		talents = { enabled = true, when = "ask" },
 		hub = { enabled = true },
+		rares = { enabled = false },
 	},
 	char = { trackerCollapsed = false, keep = {}, binds = {}, fill = {}, talents = { no = {} } },
 }
@@ -258,6 +259,7 @@ end
 -- accende e si spegne. key è anche il gruppo in ns.db; acceso = db[key].enabled.
 --   options: { type = "check" | "choice" | "button", key, label, note, values }
 --   onChange(acceso): applica subito. reload = true se serve /reload.
+--   available: se restituisce falso il pezzo non compare nel menu.
 --   where = true: si può tenere acceso solo in certi posti (opzione "Dove").
 --------------------------------------------------------------------------------
 

@@ -180,7 +180,7 @@ local function build()
 		h:SetText(g)
 		y = y + HEAD
 		for _, m in ipairs(ns.modules) do
-			if m.group == g then
+			if m.group == g and (not m.available or m.available()) then
 				rowFor(m, y)
 				y = y + ROW
 			end

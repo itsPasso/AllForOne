@@ -153,3 +153,67 @@ ns.Module({
 	onChange = collectButtons,
 	options = { { type = "button", label = "Quali add-on ho", click = function() ns.commands.stato() end } },
 })
+
+--------------------------------------------------------------------------------
+-- RareScanner: spento di partenza, si accende da qui. Il gioco carica o toglie
+-- un add-on solo con /reload o al prossimo accesso.
+--------------------------------------------------------------------------------
+
+local RARES = "RareScanner"
+
+local function raresExist() return C_AddOns.DoesAddOnExist(RARES) and true or false end
+
+-- Acceso nell'elenco AddOn del gioco, per questo personaggio?
+local function raresOn()
+	local state = Safe.Call(C_AddOns.GetAddOnEnableState, RARES, Safe.Value(UnitGUID("player")))
+	return (state or 0) > 0
+end
+
+-- Senza personaggio il gioco lo cambia per tutti. ns.char.rares ricorda l'ultima
+-- scelta applicata qui.
+local function applyRares()
+	local on = ns.db.rares.enabled
+	if not raresExist() then return end
+	Safe.Call(on and C_AddOns.EnableAddOn or C_AddOns.DisableAddOn, RARES)
+	if raresOn() ~= on then
+		Safe.Call(on and C_AddOns.EnableAddOn or C_AddOns.DisableAddOn, RARES, Safe.Value(UnitGUID("player")))
+	end
+	Safe.Call(C_AddOns.SaveAddOns)
+	ns.char.rares = on
+	ns.modules.rares.pending = (C_AddOns.IsAddOnLoaded(RARES) and true or false) ~= on
+end
+
+local function raresMessage()
+	local text = "avvisi di rari e tesori " .. (ns.db.rares.enabled and "accesi" or "spenti")
+	ns.Print(text .. (ns.modules.rares.pending and ": vale dal prossimo /reload." or "."))
+end
+
+ns.OnLogin(function()
+	if not raresExist() then return end
+	local now = raresOn()
+	-- Se l'hai cambiato dall'elenco AddOn del gioco, vale quella scelta.
+	if ns.char.rares ~= nil and now ~= ns.char.rares then
+		ns.db.rares.enabled, ns.char.rares = now, now
+	elseif now ~= ns.db.rares.enabled then
+		applyRares()
+		C_Timer.After(4, raresMessage)
+	else
+		ns.char.rares = now
+	end
+end)
+
+ns.Command("rari", "accende o spegne gli avvisi di rari e tesori", function()
+	if not raresExist() then ns.Print("RareScanner non è installato.") return end
+	ns.SetEnabled("rares", not ns.db.rares.enabled)
+	raresMessage()
+end)
+
+ns.Module({
+	key = "rares", group = "Mondo", name = "Rari e tesori", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_01", reload = true,
+	desc = "Avvisa con un riquadro e un suono quando c'è un mostro raro, un tesoro o un evento vicino, e li segna sulla mappa. È l'add-on RareScanner: si accende e si spegne ricaricando l'interfaccia.",
+	available = raresExist,
+	onChange = applyRares,
+	options = { { type = "button", label = "Opzioni di RareScanner", click = function()
+		if C_AddOns.IsAddOnLoaded(RARES) then openAddon({ slash = "/rarescanner" }) else ns.Print("accendilo e ricarica l'interfaccia, poi le opzioni si aprono da qui.") end
+	end } },
+})

@@ -21,6 +21,7 @@ Interfaccia per **World of Warcraft Retail** (Midnight, 12.1.7). Lo stile resta 
 | `/afo talenti` | guida ai talenti |
 | `/afo pull` | controlla se sei pronto per il pull |
 | `/afo codice` | copia le tue impostazioni o incolla quelle di un amico |
+| `/afo rari` | accende o spegne gli avvisi di rari e tesori (RareScanner, spento di partenza) |
 | `/afo unlock` / `/afo lock` | sposta i pezzi |
 | `/afo reset` | rimette i pezzi al posto di partenza |
 | `/afo upgrade` | ricontrolla le borse in cerca di oggetti migliori |

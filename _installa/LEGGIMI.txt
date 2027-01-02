@@ -26,6 +26,7 @@ IN GIOCO
    /afo pull      controlla se sei pronto per il pull
    /afo barre     mette le magie nelle barre per la tua specializzazione
    /afo punti     mette i punti talento liberi, seguendo la build che hai scelto
+   /afo rari      accende o spegne gli avvisi di rari e tesori (RareScanner)
    /afo unlock    sposta i pezzi; poi /afo lock
    /afo reset     rimette i pezzi al posto di partenza
 
