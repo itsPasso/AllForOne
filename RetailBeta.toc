@@ -3,7 +3,7 @@
 ## Notes: Modular Blizzard-style UI: unit bars, heal grid, damage and threat meter, smart vendor, item upgrades, talent guide. /afo
 ## Notes-itIT: Interfaccia Blizzard a moduli: barre, griglia cure, danni, minaccia, vendita, oggetti migliori, guida talenti. /afo
 ## Author: Passo
-## Version: 0.4.8
+## Version: 0.4.9
 ## SavedVariables: RetailBetaDB
 ## SavedVariablesPerCharacter: RetailBetaCharDB
 ## OptionalDeps: !BugGrabber, BugSack, Pawn, WorldQuestTracker, RareScanner, GatherMate2, DBM-Core, RaiderIO, MythicDungeonTools, Details, Platynator, Auctionator, Simulationcraft, HandyNotes, Leatrix_Maps, ZugZug
