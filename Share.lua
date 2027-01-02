@@ -41,7 +41,7 @@ end
 function Share.Export()
 	local data = {}
 	for key in pairs(ns.defaults.global) do data[key] = ns.db[key] end
-	data.points = ns.db.points
+	data.points = ns.CurrentPoints()
 	local packed = C_EncodingUtil.CompressString(C_EncodingUtil.SerializeCBOR(data))
 	return PREFIX .. C_EncodingUtil.EncodeBase64(packed)
 end
@@ -56,6 +56,7 @@ function Share.Import(text)
 	take(ns.db, ns.defaults.global, data)
 	if type(data.points) == "table" then
 		wipe(ns.db.points)
+		wipe(ns.db.specPoints)
 		for key, p in pairs(data.points) do
 			if type(key) == "string" and type(p) == "table" and POINTS[p[1]] and POINTS[p[2]] and number(p[3]) and number(p[4]) then
 				ns.db.points[key] = { p[1], p[2], p[3], p[4] }

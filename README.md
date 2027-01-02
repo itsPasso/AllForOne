@@ -8,7 +8,8 @@ Interfaccia per **World of Warcraft Retail** (Midnight, 12.1.7). Lo stile resta 
 - barre delle magie rifinite e **riempite da sole** secondo classe, specializzazione e livello, con anteprima e annulla
 - **talenti**: guida mentre sali, build più usate, punti liberi messi al posto giusto
 - barre del giocatore e del bersaglio, danni, minaccia, cure al click, controllo prima del pull
-- borse per categoria, vendita e riparazione, confronto degli oggetti
+- borse per categoria, vendita e riparazione
+- **equipaggiamento giusto per la specializzazione**: confronto degli oggetti con i pesi di Pawn e cambio completo con un clic
 
 ## In gioco
 
@@ -22,6 +23,7 @@ Interfaccia per **World of Warcraft Retail** (Midnight, 12.1.7). Lo stile resta 
 | `/afo codice` | copia le tue impostazioni o incolla quelle di un amico |
 | `/afo unlock` / `/afo lock` | sposta i pezzi |
 | `/afo reset` | rimette i pezzi al posto di partenza |
+| `/afo upgrade` | ricontrolla le borse in cerca di oggetti migliori |
 
 ## Aggiornamenti
 

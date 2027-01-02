@@ -62,6 +62,14 @@ function Safe.Run(fn, ...)
 	return ok
 end
 
+-- L'identificativo e il nome della specializzazione attiva.
+function ns.SpecID()
+	local index = Safe.Call(C_SpecializationInfo.GetSpecialization)
+	if not index then return end
+	local id, name = Safe.Call(C_SpecializationInfo.GetSpecializationInfo, index)
+	return type(id) == "number" and id > 0 and id or nil, name
+end
+
 function ns.Print(...)
 	print("|cffffd100" .. ns.short .. "|r " .. strjoin(" ", tostringall(...)))
 end
@@ -142,6 +150,7 @@ ns.defaults = {
 	global = {
 		locked = true,
 		grid = true,
+		pointsBySpec = true,
 		minimap = { angle = 200 },
 		arrow = { enabled = true, where = "all", scale = 1, arriveYards = 10 },
 		tracker = { enabled = true, where = "all", hideBlizzard = true, width = 270, maxQuests = 12, itemButton = true },
