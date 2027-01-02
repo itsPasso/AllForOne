@@ -4,9 +4,9 @@ Interfaccia per World of Warcraft, in due versioni. Scegli quella del gioco che 
 
 | | WoW Forever | WoW Retail (Midnight) |
 |---|---|---|
-| **Download** | **[Scarica per Forever](https://github.com/itsPasso/AllForOne/releases/latest/download/Installa.All.For.One.exe)** | **[Scarica per Retail](https://github.com/itsPasso/AllForOne/releases/download/retail-v0.4.5/Installa.All.For.One.Retail.exe)** |
+| **Download** | **[Scarica per Forever](https://github.com/itsPasso/AllForOne/releases/latest/download/Installa.All.For.One.exe)** | **[Scarica per Retail](https://github.com/itsPasso/AllForOne/releases/download/retail-v0.4.8/Installa.All.For.One.Retail.exe)** |
 | Nome | All For One! | All For One: Retail |
-| Versione | [ultima](https://github.com/itsPasso/AllForOne/releases/latest) | [0.4.5](https://github.com/itsPasso/AllForOne/releases/tag/retail-v0.4.5) |
+| Versione | [ultima](https://github.com/itsPasso/AllForOne/releases/latest) | [0.4.8](https://github.com/itsPasso/AllForOne/releases/tag/retail-v0.4.8) |
 | Dettagli | [qui sotto](#all-for-one-per-forever) | [qui sotto](#all-for-one-retail) |
 
 Scarica, chiudi WoW e avvia il programma: ti guida passo passo. Non è firmato, quindi Windows può chiedere conferma ("Ulteriori informazioni" > "Esegui comunque"). Se il browser blocca il file, nella pagina della versione c'è lo stesso programma in uno zip.
@@ -54,7 +54,8 @@ Interfaccia per **World of Warcraft Retail** (Midnight, 12.1.7). Lo stile resta 
 - barre delle magie **riempite da sole** secondo classe, specializzazione e livello, con anteprima e annulla
 - **talenti**: guida mentre sali, build più usate, punti liberi messi al posto giusto
 - barre del giocatore e del bersaglio, danni, minaccia, cure al click, controllo prima del pull
-- borse per categoria, vendita e riparazione, confronto degli oggetti
+- borse per categoria, vendita e riparazione
+- **equipaggiamento giusto per la specializzazione**: confronto degli oggetti e cambio completo con un clic
 
 Si aggiorna **da solo**, All For One: Retail compreso: all'accesso a Windows e ogni giorno alle 17:30. La spunta è già messa e le impostazioni restano.
 
